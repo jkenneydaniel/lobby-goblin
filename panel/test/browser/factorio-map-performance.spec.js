@@ -1,3 +1,4 @@
+import {followPanelLink} from './fleet-navigation.js';
 import {test as base,expect} from '@playwright/test';
 import {scope,origins} from './playwright.config.js';
 const test=base.extend({page:async({page},use)=>{
@@ -41,11 +42,11 @@ for(const retain of [false,true])test('pin changes reuse the renderer and revisi
  expect(await page.locator('#world-map').evaluate(canvas=>canvas===globalThis.originalMapCanvas)).toBe(true);
  await page.locator('[data-remove-pin]').click();await expect(page.getByText('No shared pins yet.',{exact:true})).toBeVisible();
  expect(fixture.full).toBe(1);expect(fixture.requests.slice(1).every(query=>query.includes('revision='))).toBe(true);
- await page.getByRole('navigation',{name:/navigation/}).getByRole('link',{name:'Overview',exact:true}).click();
+ await followPanelLink(page, 'Overview');
  await expect(page.locator('[data-view=overview]')).toBeVisible();await expect(page.locator('#world-map')).toBeHidden();
  const revisit=retain?fixture.holdNext():null;
  try{
-  await page.getByRole('navigation',{name:/navigation/}).getByRole('link',{name:'Map',exact:true}).click();
+  await followPanelLink(page, 'Map');
   if(revisit){
    await revisit.requested;
    await expect(page.locator('#world-map')).toBeVisible();

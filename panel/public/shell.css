@@ -1,12 +1,12 @@
 @import './workflows.css';
 :root {
-  --product-bg: #131c1d;
-  --product-surface: #1a2526;
-  --product-line: #334345;
-  --product-text: #eef2ef;
-  --product-muted: #afbeb9;
-  --product-accent: #f6b84d;
-  --product-green: #8be297;
+  --product-bg: #111915;
+  --product-surface: #17251e;
+  --product-line: #34463b;
+  --product-text: #f3eee3;
+  --product-muted: #b8c4ba;
+  --product-accent: #f2bf79;
+  --product-green: #aed491;
   --product-error: #ffb4a7;
 }
 [hidden] {
@@ -47,16 +47,10 @@
   letter-spacing: -0.02em;
 }
 .product-mark {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border: 1px solid #74613b;
-  border-radius: 9px;
-  background: #332c20;
-  color: var(--product-accent);
-  font-size: 12px;
-  letter-spacing: 0.02em;
+  display: block;
+  width: 40px;
+  height: 30px;
+  object-fit: contain;
 }
 .product-context {
   display: grid;
@@ -78,19 +72,13 @@
   font-size: 14px;
 }
 .product-back {
-  grid-row: 1/3;
-  align-self: center;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
   color: var(--product-accent);
-  padding-right: 12px;
-  border-right: 1px solid var(--product-line);
-  font-size: 13px;
   text-decoration: none;
-}
-.product-context:has(.product-back[hidden]) {
-  grid-template-columns: 1fr;
-}
-.product-context:has(.product-back[hidden]) .product-context-name {
-  grid-column: 1;
+  font-weight: 600;
 }
 .product-status {
   white-space: nowrap;
@@ -280,6 +268,10 @@ body[data-product-shell] #content {
     gap: 12px 18px;
     padding: 14px 18px;
   }
+  .product-mark {
+    width: 28px;
+    height: 22px;
+  }
   .product-brand {
     flex: 1;
     font-size: 16px;
@@ -362,4 +354,282 @@ body[data-product-shell] dialog .heading {
 }
 .product-recovery button {
   margin: 0.25rem 0.5rem 0.25rem 0;
+}
+
+body[data-product-shell] {
+  --fleet-border: #63786b;
+  --fleet-sidebar-width: 264px;
+  --fleet-header-height: 62px;
+  --fleet-chrome: #121d18;
+  --fleet-selected: #302e22;
+}
+body[data-product-shell] .product-header {
+  min-height: var(--fleet-header-height);
+  padding: 10px 26px;
+  background: var(--fleet-chrome);
+}
+body[data-product-shell] .product-mark {
+  display: block;
+  width: 48px;
+  height: 34px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  object-fit: contain;
+}
+body[data-product-shell] .product-brand {
+  font-size: 22px;
+}
+body[data-product-shell] .product-context {
+  display: flex;
+  align-items: center;
+}
+body[data-product-shell] .product-context-label {
+  font: inherit;
+  letter-spacing: 0;
+}
+body[data-product-shell] .product-context-label::after {
+  content: '/';
+  margin-left: 12px;
+}
+body[data-product-shell] .product-status {
+  font-size: 14px;
+}
+.fleet-sidebar {
+  color: var(--product-text);
+  background: var(--fleet-chrome);
+  border-right: 1px solid var(--product-line);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 15px 16px 18px;
+}
+.fleet-sidebar .product-navigation {
+  flex: 0 0 auto;
+  display: grid;
+  gap: 21px;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+}
+.fleet-navigation-group > p {
+  color: var(--product-muted);
+  margin: 0 0 10px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 0.105em;
+  text-transform: uppercase;
+}
+.fleet-sidebar .product-navigation a {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 43px;
+  padding: 9px 12px;
+  border: 0;
+  border-inline-start: 4px solid transparent;
+  border-radius: 7px;
+  color: var(--product-text);
+  font-size: 15px;
+}
+.fleet-sidebar .product-navigation a[aria-current='page'] {
+  color: var(--product-accent);
+  background: var(--fleet-selected);
+  border-inline-start-color: var(--product-accent);
+  font-weight: 650;
+}
+.fleet-sidebar .product-account {
+  margin-top: auto;
+  border-top: 1px solid var(--product-line);
+  padding: 15px 0 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+.fleet-sidebar .product-user {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: center;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.fleet-sidebar .product-user strong {
+  color: var(--product-text);
+  font-size: 13px;
+}
+.fleet-sidebar .product-user small {
+  grid-column: 2;
+}
+.fleet-avatar {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #2a3d30;
+  color: var(--product-text);
+  font-weight: 700;
+}
+.fleet-menu-toggle,
+.fleet-menu-backdrop {
+  display: none;
+}
+.fleet-sidebar .icon,
+.fleet-menu-toggle .icon {
+  width: 19px;
+  height: 19px;
+  flex: 0 0 auto;
+  vertical-align: middle;
+}
+@media (min-width: 861px) {
+  body[data-product-shell][data-product-session='signed-in'] > main,
+  body[data-product-shell][data-product-session='signed-in'] > #shell,
+  body[data-product-shell] .product-shell {
+    margin-inline-start: var(--fleet-sidebar-width);
+    max-width: none;
+  }
+  body[data-product-shell][data-product-session='signed-in'] > main {
+    padding: 31px 28px;
+  }
+  body[data-product-shell] .product-brand {
+    position: fixed;
+    inset: 0 auto auto 0;
+    width: var(--fleet-sidebar-width);
+    height: var(--fleet-header-height);
+    padding-inline: 19px;
+    border-right: 1px solid var(--product-line);
+    background: var(--fleet-chrome);
+  }
+  .fleet-sidebar {
+    position: fixed;
+    inset: var(--fleet-header-height) auto 0 0;
+    width: var(--fleet-sidebar-width);
+    padding-top: 29px;
+  }
+}
+@media (max-width: 860px) {
+  body[data-product-shell] {
+    --fleet-header-height: 58px;
+  }
+  body[data-product-shell] .product-header {
+    padding: 6px 12px;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 9px;
+  }
+  body[data-product-shell] .product-mark {
+    width: 28px;
+    height: 22px;
+  }
+  body[data-product-shell] .product-brand {
+    gap: 6px;
+    flex: 1;
+    font-size: 16px;
+  }
+  body[data-product-shell] .product-context {
+    display: none;
+  }
+  body[data-product-shell] .product-status {
+    font-size: 11px;
+    white-space: normal;
+    text-align: right;
+  }
+  body[data-product-shell] .product-status::before {
+    margin-right: 4px;
+  }
+  body[data-product-shell][data-product-session='signed-in'] > main {
+    padding: 19px 14px;
+  }
+  .fleet-sidebar,
+  .fleet-menu-backdrop {
+    position: fixed;
+    inset: var(--fleet-header-height) auto 0 0;
+  }
+  .fleet-sidebar {
+    display: none;
+    width: min(78vw, 320px);
+    padding: 16px 12px;
+  }
+  .fleet-sidebar .product-navigation a {
+    min-height: 44px;
+  }
+  .fleet-menu-open .fleet-sidebar {
+    display: flex;
+  }
+  .fleet-menu-open .fleet-menu-backdrop {
+    display: block;
+    inset-inline-end: 0;
+    background: #0009;
+  }
+  body:has(.fleet-menu-open) {
+    overflow: hidden;
+  }
+  .fleet-menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    background: transparent;
+    border: 1px solid var(--fleet-border);
+    height: 44px;
+    min-width: 70px;
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 350px) {
+  body[data-product-shell] .product-brand {
+    font-size: 13px;
+  }
+}
+
+.fleet-menu-toggle {
+  color: var(--product-text);
+  border-radius: 7px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.fleet-navigation-group > a {
+  text-decoration: none;
+}
+body[data-product-shell='server'] .product-context-label {
+  text-transform: capitalize;
+}
+body[data-product-shell='server'] .product-header {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 860px) {
+  body[data-product-shell='server'] .product-header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: 24px 16px;
+    gap: 0 9px;
+  }
+  body[data-product-shell='server'] .product-context {
+    display: block;
+    grid-column: 2;
+    grid-row: 2;
+    padding-inline-start: 34px;
+  }
+  body[data-product-shell='server'] .product-context-label {
+    display: none;
+  }
+  body[data-product-shell='server'] .product-context-name {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--product-muted);
+  }
+  body[data-product-shell='server'] :is(.fleet-menu-toggle, .product-status) {
+    grid-row: 1 / 3;
+  }
+  body[data-product-shell='server'] .product-status {
+    grid-column: 3;
+    max-width: 24vw;
+  }
 }

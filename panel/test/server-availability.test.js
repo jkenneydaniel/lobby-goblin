@@ -51,6 +51,11 @@ test('status counts follow search, application and host while retaining the sele
 test('cold unavailable hosts disclose incomplete loaded inventory even without cached servers', () => {
   const data = {...fixture(), servers: [], live: new Map()};
   const html = serverCollection(data, false, filters);
+  for (const view of ['cards', 'table']) {
+    const empty = serverCollection(data, false, {...filters, view});
+    assert.match(empty, /Server inventory incomplete/);
+    assert.doesNotMatch(empty, /Your first server/);
+  }
   count(html, '', 0, true);
   assert.match(html, /Unavailable hosts may have servers missing/);
   assert.doesNotMatch(serverCollection(data, false, {...filters, host: 'a'}), /Unavailable hosts/);

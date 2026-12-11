@@ -164,13 +164,15 @@ export function serverCollection(snapshot, admin, filters) {
             .join('')}</div>`
     }</div></div>`,
     inventory =
-      !servers.length && snapshot.servers.length
-        ? '<div class="empty server-no-matches"><h2>No matching servers</h2><p>Try another search or clear the filters to see all your servers.</p></div>'
-        : (table ? serverTable : serverCards)(
-            {...snapshot, servers: visible.items},
-            admin,
-            filters.sort === 'host' ? filters.collapsed || new Set() : null,
-          );
+      !snapshot.servers.length && incomplete
+        ? '<div class="empty"><h2>Server inventory incomplete</h2><p>Check the connection in <a href="#hosts">Hosts</a>. Results will update when the host reconnects.</p></div>'
+        : !servers.length && (snapshot.servers.length || active)
+          ? '<div class="empty server-no-matches"><h2>No matching servers</h2><p>Try another search or clear the filters to see all your servers.</p></div>'
+          : (table ? serverTable : serverCards)(
+              {...snapshot, servers: visible.items},
+              admin,
+              filters.sort === 'host' ? filters.collapsed || new Set() : null,
+            );
   return `<div class="server-collection">${statusButtons}${toolbar}
     ${listPageControls(visible)}
     ${inventory}

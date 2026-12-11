@@ -21,6 +21,7 @@ export function createFleetScreens({
   const $ = (selector) => document.querySelector(selector),
     admin = () => getSession()?.role === 'admin';
   let limitsDraft = null;
+  let serverDialog = null;
   const apiFor = (ctx) => (route, body) =>
     ctx.request(route, body === undefined ? {} : {method: 'POST', body});
   const showError = (ctx) => (message) => {
@@ -62,15 +63,28 @@ export function createFleetScreens({
     for (const id of ['publish', 'remove'])
       ctx.on($('#' + id), 'submit', async (event) => {
         event.preventDefault();
-        const form = event.currentTarget;
+        const form = event.currentTarget,
+          dialog = serverDialog,
+          submit = form.querySelector('button.primary, button.danger');
+        if (!dialog || dialog.form !== form || submit.disabled) return;
+        if (id === 'remove' && form.elements.name.value !== dialog.name) {
+          error(
+            'Enter the server name exactly as shown above.',
+            '#remove-error',
+          );
+          form.elements.name.focus();
+          return;
+        }
         const hostId = form.elements.hostId.value;
-        const route = model.route(
-          hostId,
-          '/servers/' +
-            form.elements.serverId.value +
-            (id === 'publish' ? '/snapshot' : '/remove'),
-        );
+        submit.disabled = true;
+        error('', '#' + id + '-error');
         try {
+          const route = model.route(
+            hostId,
+            '/servers/' +
+              form.elements.serverId.value +
+              (id === 'publish' ? '/snapshot' : '/remove'),
+          );
           const job = await ctx.request(route, {
             method: 'POST',
             body:
@@ -86,22 +100,22 @@ export function createFleetScreens({
                   },
           });
           model.trackJob(hostId, job.id);
-          $(
-            '#' + (id === 'publish' ? 'snapshot' : 'remove') + '-dialog',
-          ).close();
+          if (serverDialog === dialog) form.closest('dialog').close();
           notice(
             id === 'publish'
-              ? 'Publishing a verified snapshot. Watch Host operations for progress.'
+              ? 'Publishing a snapshot. You can follow progress in Operations.'
               : 'Removing only this server’s containers. Its data volume will be kept.',
           );
-          await model.refresh();
         } catch (problem) {
           if (!ctx.isCurrent()) return;
-          $(
-            '#' + (id === 'publish' ? 'snapshot' : 'remove') + '-dialog',
-          ).close();
-          error(problem.message);
+          if (serverDialog === dialog && form.closest('dialog').open)
+            error(problem.message, '#' + id + '-error');
+          else error(problem.message);
+          return;
+        } finally {
+          if (serverDialog === dialog) submit.disabled = false;
         }
+        await model.refresh();
       });
     ctx.on($('#cancel-publish'), 'click', () => $('#snapshot-dialog').close());
     ctx.on($('#cancel-remove'), 'click', () => $('#remove-dialog').close());
@@ -140,6 +154,26 @@ export function createFleetScreens({
       ctx.root
         .querySelector('.server-table-scroll')
         ?.focus({preventScroll: true});
+    ctx.on(ctx.root, 'keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      const details = event.target.closest('[data-server-details][open]');
+      if (details) {
+        details.open = false;
+        details.querySelector('summary').focus();
+      }
+    });
+    ctx.on(document, 'click', (event) => {
+      if (
+        event.target.closest(
+          'dialog, [data-server-details], [data-copy-address]',
+        )
+      )
+        return;
+      for (const details of ctx.root.querySelectorAll(
+        '[data-server-details][open]',
+      ))
+        details.open = false;
+    });
     ctx.on(ctx.root, 'input', (event) => {
       if (event.target.dataset.serverFilter !== 'search') return;
       filters.search = event.target.value;
@@ -264,10 +298,15 @@ export function createFleetScreens({
       const publish = !!button.dataset.snapshot,
         form = $('#' + (publish ? 'publish' : 'remove'));
       form.reset();
+      serverDialog = {form, name: item.name};
+      form.querySelector('button.primary, button.danger').disabled = false;
+      $('#' + form.id + '-target').textContent =
+        item.name + ' · ' + item.hostName;
+      error('', '#' + form.id + '-error');
       form.elements.serverId.value = item.id;
       form.elements.hostId.value = item.hostId;
       if (publish) {
-        form.elements.title.value = item.name + ' snapshot';
+        form.elements.title.value = item.name.slice(0, 71) + ' snapshot';
         $('#snapshot-help').textContent =
           item.hostName +
           ': ' +
@@ -333,7 +372,7 @@ export function createFleetScreens({
             $('#snapshot-dialog').close();
             $('#remove-dialog').close();
             $('#limits-dialog').close();
-            limitsDraft = null;
+            limitsDraft = serverDialog = null;
             creation.cancel();
           });
         },
@@ -351,6 +390,7 @@ export function createFleetScreens({
       return {
         async mount(ctx) {
           workflow = mountAccounts(ctx.root, {
+            showHeading: false,
             request: ctx.request,
             session: sessionController,
             confirm: ctx.confirm,
@@ -387,9 +427,9 @@ export function createFleetScreens({
               if (context?.isCurrent()) error(message, '#host-error');
             },
           });
-          component.bind();
           await model.refresh();
           if (!ctx.isCurrent()) return;
+          component.bind();
           component.setHosts(model.snapshot.hosts, route);
           await component.load();
         },

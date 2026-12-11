@@ -61,14 +61,15 @@ export function createServerDialog({
       throw Error('Update this host to provide its game creation options.');
     f.elements.seed.min = String(policy.seed?.min || 1);
     f.elements.seed.max = String(policy.seed?.max || 4294967295);
-    f.elements.seed.placeholder = `Random (${f.elements.seed.min}–${f.elements.seed.max})`;
+    f.elements.seed.placeholder = 'Random';
+    f.elements.seed.title = `Enter a seed from ${f.elements.seed.min} to ${f.elements.seed.max}, or leave blank for a random seed.`;
     const choices = game.softwareModes || [];
     $('#software-mode-field').hidden = choices.length < 2;
     f.elements.softwareMode.disabled = choices.length < 2;
     f.elements.softwareMode.innerHTML = choices
       .map(
         (key) =>
-          `<option value="${esc(key)}">${esc(key === (game.runtimeKey || 'runtime') ? game.runtimeLabel || 'Install latest stable once, then select versions independently' : key === 'image' ? 'Bundled with the image (compatible default)' : 'Existing installation method (compatible default)')}</option>`,
+          `<option value="${esc(key)}">${esc(key === (game.runtimeKey || 'runtime') ? game.runtimeLabel || 'Latest stable, then choose versions' : key === 'image' ? 'Bundled with the image' : 'Existing installation method (compatible default)')}</option>`,
       )
       .join('');
     f.elements.softwareMode.value = game.defaultSoftwareMode || 'image';
@@ -136,12 +137,16 @@ export function createServerDialog({
     for (const field of game?.creation?.fields || [])
       f.elements[field.key].disabled = clone && field.lockOnClone === true;
   }
-  async function creationHostChanged(snapshotId = '') {
+  async function creationHostChanged(snapshot = null) {
     clearSnapshotContext();
     const hosts = getHosts();
     const revision = ++creationRevision,
       f = $('#create'),
       host = hosts.find((h) => h.id === f.elements.hostId.value);
+    f.elements.game.disabled = true;
+    f.elements.snapshotId.disabled = true;
+    f.elements.snapshotId.replaceChildren();
+    $('#clone-note').hidden = true;
     $('#create-submit').disabled = true;
     error('', '#creation-error');
     $('#creation-host-help').textContent = 'Checking the selected host…';
@@ -155,7 +160,29 @@ export function createServerDialog({
       f.elements.game.innerHTML = creationGames
         .map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`)
         .join('');
-      configureCreation(snapshotId);
+      if (!creationGames.length)
+        throw Error('No applications are available on this host.');
+      if (snapshot) {
+        const game = creationGames.find((item) => item.id === snapshot.game);
+        if (
+          !game ||
+          !compatibleSnapshots(game).some((item) => item.id === snapshot.id)
+        ) {
+          f.elements.game.value = '';
+          f.elements.snapshotId.replaceChildren();
+          $('#creation-host-help').textContent = host.name;
+          error(
+            'This snapshot is incompatible with the applications currently available on this host. Close this dialog and select a compatible snapshot.',
+            '#creation-error',
+          );
+          return;
+        }
+        f.elements.game.value = game.id;
+        f.elements.name.value = snapshot.title.slice(0, 75) + ' copy';
+      }
+      configureCreation(snapshot?.id);
+      f.elements.game.disabled = false;
+      f.elements.snapshotId.disabled = false;
       $('#creation-host-help').textContent = Number.isFinite(
         data.memoryBudgetGiB,
       )
@@ -163,7 +190,6 @@ export function createServerDialog({
         : 'This application and its data will be created on ' + host.name + '.';
       $('#create-submit').textContent = 'Create on ' + host.name;
       $('#create-submit').disabled = hostBusy(host.id);
-      return revision;
     } catch (e) {
       if (revision === creationRevision) {
         error(e.message, '#creation-error');
@@ -188,20 +214,14 @@ export function createServerDialog({
         ?.id ||
       '';
     $('#create-dialog').showModal();
-    const revision = await creationHostChanged(snapshot?.id || '');
-    if (revision !== creationRevision || !$('#create-dialog').open) return;
-    if (snapshot) {
-      f.elements.game.value = snapshot.game;
-      configureCreation(snapshot.id);
-      f.elements.name.value = snapshot.title + ' copy';
-    }
+    await creationHostChanged(snapshot);
   }
   function closeCreate() {
     creationRevision++;
     clearSnapshotContext();
     $('#create-dialog').close();
   }
-  $('#new-server').onclick = () => openCreate();
+  $('#new-server').onclick = $('#library-create').onclick = () => openCreate();
   $('#close-create').onclick = closeCreate;
   $('#create-dialog').addEventListener('cancel', (event) => {
     event.preventDefault();
@@ -220,6 +240,32 @@ export function createServerDialog({
       attempt = creationRevision,
       submit = $('#create-submit');
     if (submit.disabled) return;
+    const report = (message) => {
+      error(message, '#creation-error');
+      $('#creation-error').focus();
+    };
+    const host = getHosts().find((item) => item.id === f.elements.hostId.value);
+    if (!host?.connected || host.aligned === false || hostBusy(host.id)) {
+      report(
+        'The selected host is unavailable or busy. Check Hosts before creating a server.',
+      );
+      return;
+    }
+    const game = creationGames.find(
+      (item) => item.id === f.elements.game.value,
+    );
+    if (
+      !game ||
+      (f.elements.snapshotId.value &&
+        !compatibleSnapshots(game).some(
+          (item) => item.id === f.elements.snapshotId.value,
+        ))
+    ) {
+      report(
+        'The selected application or snapshot is no longer available. Reopen this dialog to refresh your choices.',
+      );
+      return;
+    }
     submit.disabled = true;
     try {
       error('', '#creation-error');
@@ -227,13 +273,11 @@ export function createServerDialog({
       const job = await api(routeFor(hostId, '/servers'), creationBody(f));
       if (attempt !== creationRevision) return;
       closeCreate();
-      notice(
-        'Creating your server. Progress appears below; existing servers stay available.',
-      );
+      notice('Creating your server. You can follow progress in Operations.');
       selectView('servers');
       await onCreated(hostId, job);
     } catch (e) {
-      if (attempt === creationRevision) error(e.message, '#creation-error');
+      if (attempt === creationRevision) report(e.message);
     } finally {
       if (attempt === creationRevision && $('#create-dialog').open)
         $('#create-submit').disabled = hostBusy(f.elements.hostId.value);

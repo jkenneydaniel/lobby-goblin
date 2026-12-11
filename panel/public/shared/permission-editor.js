@@ -1,5 +1,39 @@
 import {escapeHTML as esc} from './view.js';
 
+function permissionGroups(permissions) {
+  const groups = new Map();
+  for (const [permission, label] of Object.entries(permissions)) {
+    const [area, app] = permission.split('.');
+    const name =
+      area === 'application' || area === 'game'
+        ? app[0].toUpperCase() + app.slice(1)
+        : ['server', 'logs', 'settings'].includes(area)
+          ? 'Server and settings'
+          : area === 'backups'
+            ? 'Backups'
+            : ['mods', 'images'].includes(area)
+              ? 'Mods and software'
+              : 'Worlds, players and console';
+    if (!groups.has(name)) groups.set(name, []);
+    groups
+      .get(name)
+      .push(
+        `<label class="check-label"><input type="checkbox" name="permission" value="${esc(permission)}">${esc(label)}</label>`,
+      );
+  }
+  return [...groups]
+    .map(
+      (
+        [name, items],
+        index,
+      ) => `<details class="permission-group" ${index === 0 ? 'open' : ''}>
+    <summary>${esc(name)} <span data-selected-count></span></summary>
+    <div>${items.join('')}</div>
+  </details>`,
+    )
+    .join('');
+}
+
 export function mountPermissionEditor(
   root,
   {request, confirm, notify, reload},
@@ -32,21 +66,19 @@ export function mountPermissionEditor(
             });
         }
       const serverChoices = [...resources.values()];
-      root.innerHTML = `<form data-assignments><label>Account<select name="username">${members.map((user) => `<option>${esc(user.username)}</option>`).join('')}</select></label><label>Server<select name="scope">${serverChoices.map((resource) => `<option value="${esc(resource.id)}">${esc(resource.name)}</option>`).join('')}</select></label><fieldset><legend>Permitted tools</legend>${Object.entries(
-        catalog.permissions,
-      )
-        .map(
-          ([permission, label]) =>
-            `<label class="check-label"><input type="checkbox" name="permission" value="${esc(permission)}">${esc(label)}</label>`,
-        )
-        .join(
-          '',
-        )}</fieldset><p>Include viewing access for every assignment. Full backup downloads may contain private server data. Executable mods and game image changes require their own explicit permissions. Mod download credentials, panel software updates, host administration and account administration remain administrator-only.</p><button ${serverChoices.length ? '' : 'disabled'}>Save server access</button><button type="button" data-remove-assignment ${serverChoices.length ? '' : 'disabled'}>Remove this assignment</button><div data-assigned-summary></div></form>`;
+      root.innerHTML = `<form data-assignments><label>Account<select name="username">${members.map((user) => `<option>${esc(user.username)}</option>`).join('')}</select></label><label>Server<select name="scope">${serverChoices.map((resource) => `<option value="${esc(resource.id)}">${esc(resource.name)}</option>`).join('')}</select></label><fieldset><legend>Permitted tools</legend>${permissionGroups(catalog.permissions)}</fieldset><p>Every assignment needs viewing access. Full backups may contain private data. Grant mod installation and game image changes separately. Only administrators can manage credentials, panel updates, hosts and accounts.</p><button ${serverChoices.length ? '' : 'disabled'}>Save server access</button><button type="button" data-remove-assignment ${serverChoices.length ? '' : 'disabled'}>Remove this assignment</button><div data-assigned-summary></div></form>`;
       const form = root.querySelector('form'),
         selected = () =>
           members.find(
             (user) => user.username === form.elements.username.value,
           );
+      function countSelections() {
+        for (const group of form.querySelectorAll('.permission-group')) {
+          group.querySelector('[data-selected-count]').textContent =
+            group.querySelectorAll(':checked').length + ' selected';
+        }
+      }
+      form.addEventListener('change', countSelections);
       const show = () => {
         const user = selected(),
           permissions = user.grants?.[form.elements.scope.value] || [];
@@ -55,9 +87,12 @@ export function mountPermissionEditor(
           .forEach(
             (input) => (input.checked = permissions.includes(input.value)),
           );
+        countSelections();
+        const count = Object.keys(user.grants || {}).length;
         root.querySelector('[data-assigned-summary]').textContent =
-          Object.keys(user.grants || {}).length +
-          ' server assignment(s). Changes invalidate existing sessions; sign in again to refresh available tools.';
+          count +
+          (count === 1 ? ' server assignment.' : ' server assignments.') +
+          ' Saving changes signs this account out.';
       };
       form.elements.username.addEventListener('change', show);
       form.elements.scope.addEventListener('change', show);

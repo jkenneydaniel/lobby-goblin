@@ -173,6 +173,10 @@ export async function mountOperationHistory(
   async function refresh() {
     if (reading) return reading;
     const version = generation;
+    const error = part(ctx.root, '[data-operation-error]');
+    error.hidden = true;
+    if (!snapshot)
+      text(ctx.root, '[data-operation-count]', 'Loading operations…');
     const pending = (async () => {
       const value = await ctx.request(prefix() + '/operations');
       if (!ctx.isCurrent() || version !== generation) return;
@@ -188,6 +192,15 @@ export async function mountOperationHistory(
     reading = pending;
     try {
       await pending;
+    } catch (problem) {
+      if (!ctx.isCurrent() || version !== generation) return;
+      if (!snapshot) text(ctx.root, '[data-operation-count]', '');
+      error.textContent =
+        (snapshot ? 'Showing the previous history. ' : '') +
+        'Could not load operations. ' +
+        problem.message +
+        ' Use Refresh history to try again.';
+      error.hidden = false;
     } finally {
       if (reading === pending) reading = null;
     }

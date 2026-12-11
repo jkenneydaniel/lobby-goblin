@@ -77,7 +77,8 @@ test('server name sorting keeps host order by default and combines with filters 
   await expect(names()).toHaveText(['Zulu service', 'Alpha crew', 'alpha crew']);
   const requests = [];
   page.on('request', request => {if (request.url().includes('/api/')) requests.push(request.method() + ' ' + new URL(request.url()).pathname);});
-  await order.focus(); await order.press('ArrowDown'); await order.press('Enter');
+  // Native arrow keys open the picker on macOS. Typeahead selects Name A–Z on both platforms.
+  await order.focus(); await order.press('n');
   await expect(order).toHaveValue('name'); await expect(order).toBeFocused();
   await expect(names()).toHaveText(['Alpha crew', 'alpha crew', 'Zulu service']);
   await expect(cards(page).nth(1).getByRole('link', {name: 'Open server', exact: true})).toHaveAttribute('href', '/hosts/' + remote + '/servers/' + state.remote[0].id + '/');
@@ -1102,4 +1103,32 @@ test('default fleet layout groups hosts and keeps key actions usable with the re
   await followPanelLink(page, 'Snapshot library');
   await expect(page).toHaveURL(/#library$/);
   if (info.project.name === 'mobile') await expect(menu).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('fleet removal keeps its host and server visible and preserves input on rejection', async ({page}) => {
+  const state = await fleet(page);
+  let attempts = 0;
+  await page.route('**/api/hosts/' + remote + '/servers/' + remoteServer + '/remove', route => {
+    attempts++;
+    return route.fulfill({status: 409, json: {error: 'Synthetic busy host.'}});
+  });
+  await login(page, 'Preview', 'default');
+  const row = page.locator('.server-row').last();
+  expect((await row.getByRole('button', {name: 'Copy address'}).boundingBox()).height).toBeLessThan(60);
+  await row.locator('summary').click();
+  await row.getByRole('button', {name: 'Remove', exact: true}).click();
+  const dialog = page.locator('#remove-dialog');
+  await expect(dialog.locator('#remove-target')).toHaveText(state.remote[0].name + ' · Weekend host');
+  const field = dialog.getByLabel('Type the server name');
+  await field.fill('Wrong server');
+  await dialog.getByRole('button', {name: 'Remove server, keep data'}).click();
+  await expect(dialog.getByRole('alert')).toContainText('exactly');
+  expect(attempts).toBe(0);
+  await field.fill(state.remote[0].name);
+  await dialog.getByRole('button', {name: 'Remove server, keep data'}).click();
+  await expect(dialog.getByRole('alert')).toContainText('Synthetic busy host.');
+  await expect(field).toHaveValue(state.remote[0].name);
+  await expect(dialog.getByRole('checkbox')).toBeChecked();
+  await dialog.getByRole('button', {name: 'Cancel'}).click();
+  expect(attempts).toBe(1);
 });

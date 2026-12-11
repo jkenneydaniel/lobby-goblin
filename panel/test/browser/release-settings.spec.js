@@ -27,7 +27,7 @@ test('administrator can enable release checks, choose a channel, and recover fro
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
   await followPanelLink(page, 'Updates');
   await expect(page.getByText(/Release checks are off/)).toBeVisible();
-  await expect(page.getByRole('button',{name:'Check for updates',exact:true})).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Check for updates',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'Configure release checks',exact:true}).click();
   await page.getByLabel('Check for updates automatically').check();
   await page.getByRole('combobox',{name:'Release channel',exact:true}).selectOption('stable');

@@ -13,18 +13,77 @@ export function mountAccounts(
   const read = (route) => request(route, {signal: abort.signal});
   const write = (route, body) =>
     request(route, {method: 'POST', body, signal: abort.signal});
-  root.innerHTML = `<div class="product-workflow">${showHeading ? '<h1>Account and access</h1>' : ''}<p>Manage your sign-in, sessions and panel access.</p><div class="product-workflow-grid"><section class="product-card"><h2>Change password</h2><form data-password><label>Current password<input name="currentPassword" type="password" autocomplete="current-password" required></label><label>New password<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><label>Confirm new password<input name="confirmation" type="password" autocomplete="new-password" required></label><button>Change password</button></form></section><section class="product-card"><h2>Signed-in sessions</h2><div data-sessions></div><button type="button" data-other-sessions>Sign out other sessions</button></section></div><div data-admin-access hidden><div class="product-workflow-grid"><section class="product-card"><h2>Create an invitation</h2><form data-invite><label>Invitation role<select name="role"><option value="viewer">Read-only</option><option value="admin">Administrator</option><option value="member">Assigned servers</option></select></label><button>Create invitation</button></form><label data-invitation hidden>Private invitation link<input readonly></label></section><section class="product-card"><h2>Panel accounts</h2><div data-users></div></section></div><section class="product-card"><h2>Assigned-server permissions</h2><div data-server-access></div></section><section class="product-card"><h2>Unused invitations</h2><div data-invitations></div></section><section class="product-card"><h2>Audit history</h2><div data-audit-history></div></section></div></div>`;
+  const admin = session.current?.role === 'admin';
+  const sections = [
+    ...(admin
+      ? [
+          ['people', 'People'],
+          ['permissions', 'Server access'],
+          ['invites', 'Invitations'],
+          ['audit', 'Audit history'],
+        ]
+      : []),
+    ['security', 'My sign-in'],
+  ];
+  root.innerHTML = `<div class="product-workflow account-workspace">
+    ${showHeading ? '<h1>Account and access</h1>' : ''}
+    ${
+      admin
+        ? `<div class="account-switch" role="group" aria-label="Account views">${sections.map(([id, name]) => `<button type="button" data-view="${id}" aria-controls="account-${id}">${name}</button>`).join('')}</div>
+    <section id="account-people" hidden>
+      <div class="account-heading"><h2>Panel accounts <span data-total></span></h2><button data-invite-start>+ Invite someone</button></div>
+      <div data-users>Loading accounts…</div>
+    </section>
+    <section id="account-permissions" hidden><h2>Assigned-server permissions</h2><div data-server-access></div></section>
+    <section id="account-invites" hidden><h2>Create an invitation</h2>
+      <form data-invite><label>Invitation role<select name="role"><option value="viewer">Read-only</option><option value="admin">Administrator</option><option value="member">Assigned servers</option></select></label><button>Create invitation</button></form>
+      <label data-invitation hidden>Private invitation link<input readonly></label>
+      <h2>Unused invitations</h2><div data-invitations></div>
+    </section>
+    <section id="account-audit" hidden><h2>Audit history</h2><div data-audit-history></div></section>`
+        : ''
+    }
+    <section id="account-security" hidden>
+      <h2>Signed-in sessions</h2><div data-sessions></div><button type="button" data-other-sessions>Sign out other sessions</button>
+      <h2>Change password</h2><form data-password><label>Current password<input name="currentPassword" type="password" autocomplete="current-password" required></label><label>New password<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><label>Confirm new password<input name="confirmation" type="password" autocomplete="new-password" required></label><button>Change password</button></form>
+    </section>
+  </div>`;
   const find = (selector) => root.querySelector(selector);
-  const auditHistory = mountAuditHistory(find('[data-audit-history]'), {
-    request,
-    notify,
+  const auditHistory =
+    admin &&
+    mountAuditHistory(find('[data-audit-history]'), {
+      request,
+      notify,
+    });
+  const permissionEditor =
+    admin &&
+    mountPermissionEditor(find('[data-server-access]'), {
+      request,
+      confirm,
+      notify,
+      reload: () => loadAccess(),
+    });
+  let auditOpened = false;
+  function show(view) {
+    for (const [id] of sections) {
+      find('#account-' + id).hidden = id !== view;
+      find('[data-view="' + id + '"]')?.setAttribute(
+        'aria-pressed',
+        String(id === view),
+      );
+    }
+    if (view === 'audit' && !auditOpened) {
+      auditOpened = true;
+      void auditHistory.load();
+    }
+  }
+  for (const tab of root.querySelectorAll('[data-view]'))
+    tab.addEventListener('click', () => show(tab.dataset.view));
+  find('[data-invite-start]')?.addEventListener('click', () => {
+    show('invites');
+    find('[data-invite] select').focus();
   });
-  const permissionEditor = mountPermissionEditor(find('[data-server-access]'), {
-    request,
-    confirm,
-    notify,
-    reload: () => loadAccess(),
-  });
+  show(sections[0][0]);
   const guard = async (element, work) => {
     element.disabled = true;
     try {
@@ -45,18 +104,10 @@ export function mountAccounts(
       )
       .join('');
   }
-  async function loadAccess() {
+  async function loadAccess({invitationsOnly = false} = {}) {
     if (session.current?.role !== 'admin') return;
     const value = await read('/accounts');
     if (abort.signal.aborted) return;
-    find('[data-admin-access]').hidden = false;
-    find('[data-users]').innerHTML = value.users
-      .map(
-        (user) =>
-          `<div class="product-row"><span>${esc(user.username)}<small>${user.role === 'admin' ? 'Administrator' : user.role === 'member' ? 'Assigned servers' : 'Read-only'}</small></span><span><button data-account="${esc(user.username)}" data-role="${user.role === 'admin' ? 'viewer' : 'admin'}">${user.role === 'admin' ? 'Make read-only' : 'Make administrator'}</button>${user.role !== 'member' ? `<button data-account="${esc(user.username)}" data-role="member">Make assigned-server</button>` : ''}<button data-delete="${esc(user.username)}">Remove</button></span></div>`,
-      )
-      .join('');
-    await permissionEditor.load(value.users);
     find('[data-invitations]').innerHTML = value.invitations.length
       ? value.invitations
           .map(
@@ -65,6 +116,28 @@ export function mountAccounts(
           )
           .join('')
       : '<p>No unused invitations.</p>';
+    if (invitationsOnly) return;
+    find('[data-total]').textContent = value.users.length;
+    find('[data-users]').innerHTML = value.users
+      .map(
+        (user) =>
+          `<details class="account-entry" name="account-edit">
+            <summary><span class="account-initial" aria-hidden="true">${esc(Array.from(user.username)[0].toUpperCase())}</span>
+              <strong>${esc(user.username)}${user.username === session.current?.username ? ' <small>(you)</small>' : ''}</strong>
+              <span class="account-role">${user.role === 'admin' ? 'Administrator' : user.role === 'member' ? 'Assigned servers' : 'Read-only'}</span>
+              <span class="account-manage">Manage</span>
+            </summary>
+            <div class="account-options">
+              ${user.role !== 'admin' ? `<button data-account="${esc(user.username)}" data-role="admin">Make administrator</button>` : ''}
+              ${user.role !== 'viewer' ? `<button data-account="${esc(user.username)}" data-role="viewer">Make read-only</button>` : ''}
+              ${user.role !== 'member' ? `<button data-account="${esc(user.username)}" data-role="member">Assign specific servers</button>` : `<button data-edit-access="${esc(user.username)}">Edit server access</button>`}
+              <button data-delete="${esc(user.username)}">Remove</button>
+            </div>
+          </details>`,
+      )
+      .join('');
+
+    await permissionEditor.load(value.users);
   }
   find('[data-password]').addEventListener('submit', (event) => {
     event.preventDefault();
@@ -79,7 +152,7 @@ export function mountAccounts(
       notify('Password changed. Other sessions have been signed out.');
     });
   });
-  find('[data-invite]').addEventListener('submit', (event) => {
+  find('[data-invite]')?.addEventListener('submit', (event) => {
     event.preventDefault();
     const form = event.currentTarget;
     void guard(form.querySelector('button'), async () => {
@@ -93,12 +166,24 @@ export function mountAccounts(
       input.value = location.origin + pagePath('#register=' + value.token);
       input.focus();
       input.select();
-      await loadAccess();
+      await loadAccess({invitationsOnly: true});
     });
   });
   root.addEventListener(
     'click',
     (event) => {
+      const edit = event.target.closest('[data-edit-access]');
+      if (edit) {
+        const picker = find('[data-assignments] [name=username]');
+        if (!picker) return notify('Server access is still loading.', true);
+        show('permissions');
+        if (picker.value !== edit.dataset.editAccess) {
+          picker.value = edit.dataset.editAccess;
+          picker.dispatchEvent(new Event('change'));
+        }
+        picker.focus();
+        return;
+      }
       const button = event.target.closest(
         '[data-other-sessions],[data-session],[data-revoke],[data-account],[data-delete]',
       );
@@ -125,7 +210,9 @@ export function mountAccounts(
           ))
         ) {
           await write('/invitations', {revoke: button.dataset.revoke});
-          await loadAccess();
+          find('[data-invitation]').hidden = true;
+          find('[data-invitation] input').value = '';
+          await loadAccess({invitationsOnly: true});
           notify('Invitation revoked.');
         }
         const username = button.dataset.account || button.dataset.delete;
@@ -163,11 +250,13 @@ export function mountAccounts(
       Promise.all([
         loadSessions(),
         loadAccess(),
-        session.current?.role === 'admin' ? auditHistory.load() : null,
+        auditOpened ? auditHistory.load() : null,
       ]),
     dispose: () => {
-      permissionEditor.dispose();
-      auditHistory.dispose();
+      if (admin) {
+        permissionEditor.dispose();
+        auditHistory.dispose();
+      }
       abort.abort();
     },
   };

@@ -1,3 +1,4 @@
+import {followPanelLink} from './fleet-navigation.js';
 import {test as base, expect} from '@playwright/test';
 import {origins} from './playwright.config.js';
 import fs from 'node:fs/promises';
@@ -34,7 +35,7 @@ test('cleanup drafts survive unrelated backup completion and stale save until ex
   await page.getByLabel('Username', {exact: true}).fill('admin');
   await page.getByLabel('Password', {exact: true}).fill('rust-preview-password');
   await page.getByRole('button', {name: 'Sign in', exact: true}).click();
-  await page.getByRole('navigation', {name: /navigation/}).getByRole('link', {name: 'Backups', exact: true}).click();
+  await followPanelLink(page, 'Backups');
   const days = page.getByLabel('Keep backups for (days)', {exact: true});
   await days.fill('7');
   await page.getByText('Include other backup types', {exact: true}).click();

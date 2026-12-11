@@ -47,8 +47,23 @@ export function mountProductShell({
     nav = find('.product-navigation'),
     account = find('.product-account'),
     username = find('.product-user');
+  const mark = document.createElement('img'),
+    markUrl = URL.createObjectURL(
+      new Blob(
+        [Uint8Array.from(atob(fleetMarkPng), (char) => char.charCodeAt(0))],
+        {type: 'image/png'},
+      ),
+    );
+  mark.className = 'product-mark';
+  mark.alt = '';
+  mark.addEventListener('load', () => URL.revokeObjectURL(markUrl), {
+    once: true,
+  });
+  mark.src = markUrl;
+  find('.product-mark').replaceWith(mark);
   let closeNavigation = () => {};
-  if (fleet) {
+  if (!fleet) find('.product-status').id = 'connection-state';
+  {
     const main = document.querySelector('main'),
       header = find('.product-header'),
       sidebar = document.createElement('div'),
@@ -62,21 +77,9 @@ export function mountProductShell({
     menu.setAttribute('aria-controls', sidebar.id);
     backdrop.className = 'fleet-menu-backdrop';
     backdrop.setAttribute('aria-hidden', 'true');
-    const mark = document.createElement('img'),
-      markUrl = URL.createObjectURL(
-        new Blob(
-          [Uint8Array.from(atob(fleetMarkPng), (char) => char.charCodeAt(0))],
-          {type: 'image/png'},
-        ),
-      );
-    mark.className = 'product-mark';
-    mark.alt = '';
-    mark.addEventListener('load', () => URL.revokeObjectURL(markUrl), {
-      once: true,
-    });
-    mark.src = markUrl;
-    find('.product-mark').replaceWith(mark);
-    sidebar.append(nav, account);
+    const back = find('.product-back');
+    back.insertAdjacentHTML('afterbegin', icon('arrow-left'));
+    sidebar.append(back, nav, account);
     header.prepend(menu);
     header.after(backdrop, sidebar);
     const items = () =>
@@ -127,11 +130,11 @@ export function mountProductShell({
   find('.product-brand').href =
     area === 'fleet' || scoped ? '/' : pagePath('#overview');
   find('.product-back').href = '/';
-  find('.product-back').hidden = !scoped;
+  find('.product-back').hidden = !scoped || fleet;
   find('.product-context-label').textContent = fleet
     ? 'Fleet'
     : kind === 'game'
-      ? game + ' SERVER'
+      ? game
       : kind.toUpperCase();
   if (area !== 'fleet' && kind !== 'game') {
     find('.product-navigation').setAttribute(
@@ -143,25 +146,54 @@ export function mountProductShell({
   find('.product-context-name').textContent = fleet ? 'Servers' : game;
   find('.product-signout').addEventListener('click', onLogout);
   const groups = new Map();
+  const screenIcons = {
+    overview: 'home',
+    setup: 'adjustments',
+    worlds: 'world',
+    map: 'map',
+    players: 'users',
+    mods: 'layout-grid',
+    backups: 'database',
+    settings: 'settings',
+    activity: 'list',
+    logs: 'list',
+    operations: 'clock',
+    accounts: 'user',
+    services: 'server',
+    configuration: 'adjustments',
+    deployment: 'upload',
+    software: 'download',
+    console: 'list',
+    access: 'shield-check',
+  };
   const links = navigation.map((item) => {
     const link = document.createElement('a');
     link.href = pagePath('#' + item.id);
     link.textContent = item.label;
     link.dataset.shellPage = item.id;
-    if (fleet) {
-      const name = item.group || 'Fleet';
-      if (!groups.has(name)) {
-        const group = document.createElement('div'),
-          title = document.createElement('p');
-        group.className = 'fleet-navigation-group';
-        title.textContent = name;
-        group.append(title);
-        nav.append(group);
-        groups.set(name, group);
-      }
-      if (item.icon) link.insertAdjacentHTML('afterbegin', icon(item.icon));
-      groups.get(name).append(link);
-    } else nav.append(link);
+    const name = fleet
+      ? item.group || 'Fleet'
+      : ['accounts', 'access', 'operations', 'settings', 'setup'].includes(
+            item.id,
+          )
+        ? 'Administration'
+        : kind === 'game'
+          ? 'Server'
+          : 'Application';
+    if (!groups.has(name)) {
+      const group = document.createElement('div'),
+        title = document.createElement('p');
+      group.className = 'fleet-navigation-group';
+      title.textContent = name;
+      group.append(title);
+      nav.append(group);
+      groups.set(name, group);
+    }
+    link.insertAdjacentHTML(
+      'afterbegin',
+      icon(item.icon || screenIcons[item.id] || 'file-description'),
+    );
+    groups.get(name).append(link);
     return {item, link};
   });
   let timer,
@@ -190,7 +222,7 @@ export function mountProductShell({
             ? 'Assigned servers'
             : 'Read-only'
         : '';
-      if (fleet && user) {
+      if (user) {
         const avatar = document.createElement('span'),
           identity = document.createElement('strong'),
           permission = document.createElement('small');

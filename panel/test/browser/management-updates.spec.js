@@ -151,15 +151,22 @@ test('polling keeps expanded details and unsaved release settings', async ({page
 test('game updates lead to server controls and keep release catalogues optional', async ({page}, info) => {
   await page.route('**/api/management-update', route => route.fulfill({json: {supported: true, currentVersion: '0.3.14-alpha', update: null}}));
   await open(page);
-  await page.getByRole('combobox', {name: 'Server', exact: true}).selectOption(local + ':' + 'b'.repeat(32));
-  const controls = page.getByRole('link', {name: 'Manage game updates', exact: true});
+  const entry = page.locator('.update-entry').filter({hasText:'Friday factory'});
+  const controls = entry.getByRole('link', {name: 'Manage updates', exact: true});
+  await expect(page.locator('[data-application-releases]')).toHaveCount(0);
+  await entry.getByRole('button', {name:/Releases for Friday factory/}).click();
   await expect(controls).toBeVisible();
   await expect(controls).toHaveAttribute('href', /servers\/b+\/#settings\/updates$/);
-  await expect(page.getByRole('combobox', {name: 'Published server version', exact: true})).toBeHidden();
-  await page.screenshot({path: info.outputPath('updates-game-clean.png'), fullPage: true});
-  await page.getByText('Browse releases', {exact: true}).click();
   await expect(page.getByRole('combobox', {name: 'Published server version', exact: true})).toBeVisible();
+  await page.screenshot({path: info.outputPath('updates-game-clean.png'), fullPage: true});
   await expect(page.getByRole('link', {name: 'Version changes', exact: true})).toHaveAttribute('href', /2.0.78/);
+  const rust = page.locator('.update-entry').filter({hasText:'Island crew'});
+  await expect(rust.getByRole('link',{name:'Manage updates'})).toHaveAttribute('href', /servers\/c+\/#software$/);
+  await rust.getByRole('button',{name:/Releases for Island crew/}).click();
+  await expect(rust.getByText('Rust update details')).toBeVisible();
+  await expect(entry.locator('[data-application-releases]')).toHaveCount(0);
+  await rust.getByRole('button',{name:/Releases for Island crew/}).click();
+  await expect(page.locator('[data-application-releases]')).toHaveCount(0);
 });
 
 test('cancelling a review is explicit and does not describe an installation', async ({page}) => {

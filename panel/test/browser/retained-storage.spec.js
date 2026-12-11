@@ -291,3 +291,23 @@ test('a published review is not treated as an error while its job snapshot is st
   await expect(entry.getByRole('alert')).toHaveCount(0);
   expect(fixture.requests.map(request => request.path.split('/').at(-1))).toEqual(['inspect']);
 });
+
+test('returning to unchanged fleet storage restores Refresh and reads once per poll', async ({page}) => {
+  let reads = 0;
+  await page.clock.install();
+  await page.route('**/api/removed-servers', route => {
+    reads++;
+    return route.fulfill({json: {servers: []}});
+  });
+  await open(page);
+  const refresh = page.locator('[data-refresh-storage]');
+  await expect(refresh).toBeEnabled();
+  await followPanelLink(page, 'Servers');
+  await expect(page.locator('#servers-view')).toBeVisible();
+  await followPanelLink(page, 'Server storage');
+  await expect.poll(() => reads).toBe(2);
+  await expect(refresh).toBeEnabled();
+  await page.clock.fastForward(6000);
+  await expect.poll(() => reads).toBe(3);
+  await expect(refresh).toBeEnabled();
+});
