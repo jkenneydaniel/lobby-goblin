@@ -131,7 +131,7 @@ export function createStorageScreen({model, notice}) {
     const paged = slicePage(visible, page),
       pageFocused = ctx.root.contains(active) && active.closest('.list-pages');
     page = paged.page;
-    ctx.render(`<div class="heading storage-heading"><div><h1>Server storage</h1><p>All server data across your hosts, including data kept after removal.</p></div><button data-refresh-storage ${loading ? 'disabled' : ''}>${loading ? 'Refreshing…' : 'Refresh'}</button></div>
+    ctx.render(`<div class="heading fleet-heading storage-heading"><div><h1>Server storage</h1><p>All server data across your hosts, including data kept after removal.</p></div><button data-refresh-storage ${loading ? 'disabled' : ''}>${loading ? 'Refreshing…' : 'Refresh'}</button></div>
       <div class="storage-filters" role="search" aria-label="Filter server storage"><label>Host<select data-storage-filter="host"><option value="">All hosts</option>${model.snapshot.hosts.map((host) => `<option value="${esc(host.id)}" ${filters.host === host.id ? 'selected' : ''}>${esc(host.name)}${host.connected ? '' : ' (offline)'}</option>`).join('')}</select></label><label>Storage status<select data-storage-filter="state">${[
         ['', 'All current storage'],
         ['assigned', 'Assigned to a server'],
@@ -427,7 +427,10 @@ export function createStorageScreen({model, notice}) {
       [...model.snapshot.hostJobs],
       model.snapshot.hosts,
     ]);
-    if (nextRevision !== revision) {
+    if (
+      nextRevision !== revision ||
+      ctx.root.querySelector('[data-refresh-storage]:disabled')
+    ) {
       items = next;
       problems = failures;
       revision = nextRevision;
@@ -446,12 +449,13 @@ export function createStorageScreen({model, notice}) {
   return {
     async mount(ctx) {
       loading = true;
+      revision = '';
       paint(ctx);
       await model.refresh();
       await load(ctx);
     },
     async refresh(ctx, options) {
-      if (!['model', 'poll'].includes(options.reason)) await model.refresh();
+      if (options.reason !== 'poll') await model.refresh();
       await load(ctx);
     },
   };

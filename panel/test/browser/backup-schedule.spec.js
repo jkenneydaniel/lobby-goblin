@@ -1,3 +1,4 @@
+import {followPanelLink} from './fleet-navigation.js';
 import {test as base, expect} from '@playwright/test';
 import {origins, scope} from './playwright.config.js';
 
@@ -23,7 +24,7 @@ async function openBackups(page, game, state) {
     await page.getByLabel('Username', {exact: true}).fill('admin');
     await page.getByLabel('Password', {exact: true}).fill('rust-preview-password');
     await page.getByRole('button', {name: 'Sign in', exact: true}).click();
-    await page.getByRole('navigation', {name: /navigation/}).getByRole('link', {name: 'Backups', exact: true}).click();
+    await followPanelLink(page, 'Backups');
   }
   await expect(page.getByRole('button', {name: 'Save schedule', exact: true})).toBeEnabled();
 }

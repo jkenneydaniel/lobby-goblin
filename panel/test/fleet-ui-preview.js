@@ -1,3 +1,4 @@
+import {OperationFeed,jobOperationSource} from '../core/operation-feed.js';
 import {publishSnapshot} from '../fleet/snapshots.js';
 import {makeZip} from '../core/archive.js';
 // Disposable loopback-only UI acceptance fixture. No Docker socket, production
@@ -26,6 +27,7 @@ manager.state.servers.push({id:'9'.repeat(32),game:'factorio',name:'Retired fact
 manager.assertHost=async()=>{};
 const remoteId='d'.repeat(32),previewVersion='0.3.5-alpha';let remote=null,setupPlan=null;const setupJobs=[];
 let remoteBudget={memoryBudgetGiB:16,revision:0,allocatedMemoryGiB:3,availableMemoryGiB:13,dockerMemoryGiB:24,minMemoryBudgetGiB:3,maxMemoryBudgetGiB:22,hostHeadroomGiB:2,allocations:[{id:'e'.repeat(32),name:'Remote Friday factory',game:'factorio',gameGiB:2,controllerGiB:1,totalGiB:3}],updatedAt:null};
+const operationFeed=new OperationFeed({scope:'host:'+manager.fleet,sources:[jobOperationSource(manager.operations)]});
 const backend=http.createServer((req,res)=>{void(async()=>{
  assert(req.headers.authorization==='Bearer '+token,'Unauthorized',401);
  if(req.method==='GET'&&req.url==='/status')return json(res,200,{ready:true,version:'0.3.13-alpha',isolation:'broker-v1'});
@@ -62,12 +64,13 @@ const backend=http.createServer((req,res)=>{void(async()=>{
  const snapshotRoute=route.match(/^\/snapshots\/([a-f0-9]{32})(\/remove)?$/);
  if(snapshotRoute){if(req.method==='GET')return json(res,200,await manager.snapshotDetails(snapshotRoute[1]));return json(res,202,await manager.submit('removeSnapshot',{...await requestJSON(req),snapshotId:snapshotRoute[1]},'Preview'));}
  if(route==='/snapshots')return json(res,200,{snapshots:manager.state.snapshots});
+ if(route==='/operations'&&req.method==='GET')return json(res,200,await operationFeed.snapshot());
  if(route==='/jobs'||route==='/jobs?workflows=1')return json(res,200,manager.operations.status());
  if(route==='/update-status')return json(res,200,{busy:false});
  if(/^\/servers\/[a-f0-9]{32}\/controller\/jobs$/.test(route))return json(res,200,{jobs:[],active:null});
  if(/^\/servers\/[a-f0-9]{32}\/controller\/backups$/.test(route))return json(res,200,{backups:[],health:{verifiedCount:0,latestAt:null,alerts:[]}});
  const match=route.match(/^\/servers\/([a-f0-9]{32})(\/controller\/status)?$/);
- if(match){const item=match[1]==='e'.repeat(32)?{id:match[1],game:'factorio',state:'installed'}:manager.server(match[1]);return json(res,200,match[2]?{version:'2.0.77',currentWorld:'disposable-preview-world',connection:'host.example.test:35000',ready:item.game==='factorio',running:item.game==='factorio',state:item.game==='factorio'?'running':'exited',players:[],memory:0}:manager.publicServer(item));}
+ if(match){const item=match[1]==='e'.repeat(32)?{id:match[1],game:'factorio',state:'installed'}:manager.server(match[1]);return json(res,200,match[2]?{version:item.game==='rust'?'2591':'2.0.77',currentWorld:'disposable-preview-world',connection:'host.example.test:35000',ready:item.game==='factorio',running:item.game==='factorio',state:item.game==='factorio'?'running':'exited',players:[],memory:0}:manager.publicServer(item));}
  json(res,404,{error:'Unavailable in isolated preview.'});
  })().catch(error=>json(res,error.status||500,{error:error.message}));});
 await new Promise(r=>backend.listen(0,'127.0.0.1',r));

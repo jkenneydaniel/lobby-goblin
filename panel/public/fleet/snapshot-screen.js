@@ -3,7 +3,8 @@ import {snapshotCollection, selectManifestFiles} from './snapshot-filters.js';
 import {serverKey} from './host-paths.js';
 
 export function createSnapshotScreen({model, getSession, creation, notice}) {
-  let selected = null,
+  let inspection = 0,
+    selected = null,
     details = null,
     problem = '',
     loading = false,
@@ -18,6 +19,12 @@ export function createSnapshotScreen({model, getSession, creation, notice}) {
     page: 1,
   };
   const admin = () => getSession()?.role === 'admin';
+  function clearDetails() {
+    inspection++;
+    loading = fileComposing = false;
+    problem = '';
+    details = selected = fileView = null;
+  }
   function paintFiles(ctx) {
     if (!ctx.isCurrent() || !fileView || !details || fileComposing) return;
     const result = selectManifestFiles(
@@ -63,10 +70,10 @@ export function createSnapshotScreen({model, getSession, creation, notice}) {
     }
     const detail =
       details && selected
-        ? `<section class="card snapshot-details" aria-labelledby="snapshot-detail-title"><div class="heading"><h2 id="snapshot-detail-title">${esc(details.title)}</h2><button data-close-details>Close details</button></div><p>Verified ${esc(formatDate(details.verifiedAt))}. ${esc(details.manifest.files.length)} files · ${esc(formatBytes(details.bytes))}.</p><dl><dt>Source server</dt><dd>${esc(details.sourceName)}</dd><dt>Created</dt><dd>${esc(formatDate(details.created))}</dd><dt>Application image</dt><dd><code>${esc(details.image)}</code></dd><dt>Management credentials</dt><dd>Excluded</dd>${details.includesPlayerData ? '<dt>Rust player progress and blueprints</dt><dd>Included</dd>' : ''}</dl><div data-manifest-files-slot></div><button data-manifest>Download manifest</button></section>`
+        ? `<section class="card snapshot-details" aria-labelledby="snapshot-detail-title"><div class="heading"><h2 tabindex="-1" id="snapshot-detail-title">${esc(details.title)}</h2><button data-close-details>Close details</button></div><p>Verified ${esc(formatDate(details.verifiedAt))}. ${esc(details.manifest.files.length)} files · ${esc(formatBytes(details.bytes))}.</p><dl><dt>Source server</dt><dd>${esc(details.sourceName)}</dd><dt>Created</dt><dd>${esc(formatDate(details.created))}</dd><dt>Application image</dt><dd><code>${esc(details.image)}</code></dd><dt>Management credentials</dt><dd>Excluded</dd>${details.includesPlayerData ? '<dt>Rust player progress and blueprints</dt><dd>Included</dd>' : ''}</dl><div data-manifest-files-slot></div><button data-manifest>Download manifest</button></section>`
         : '';
     ctx.render(
-      `<p class="hint">Inspect a saved world, create an independent server from it, or delete a snapshot you no longer need.</p>${problem ? `<p class="error" role="alert">${esc(problem)}</p>` : ''}${loading ? '<p role="status">Verifying snapshot files…</p>' : ''}${detail}<div class="grid">${snapshotCollection(model.snapshot, admin(), filters)}</div>${admin() ? '<section class="retained-storage"><h2>Removed server data</h2><p>View all server storage, recover retained data or permanently delete it in <a href="#storage">Server storage</a>.</p></section>' : ''}`,
+      `${problem ? `<p class="error" role="alert" tabindex="-1">${esc(problem)}</p>` : ''}${loading ? '<p role="status">Verifying snapshot files…</p>' : ''}${detail}<div class="snapshot-collection">${snapshotCollection(model.snapshot, admin(), filters)}</div>${admin() ? '<p class="hint retained-storage">Looking for a removed server? Review retained data in <a href="#storage">Server storage</a>.</p>' : ''}`,
     );
     if (fileView && details && selected) {
       ctx.root
@@ -154,11 +161,14 @@ export function createSnapshotScreen({model, getSession, creation, notice}) {
         return;
       }
       if (button.hasAttribute('data-close-details')) {
-        details = null;
-        selected = null;
-        fileView = null;
-        fileComposing = false;
+        const previous = selected;
+        clearDetails();
         paint(ctx);
+        (
+          ctx.root.querySelector(
+            '[data-inspect="' + CSS.escape(previous) + '"]',
+          ) || ctx.root.querySelector('[data-snapshot-filter="search"]')
+        ).focus();
         return;
       }
       if (button.hasAttribute('data-manifest') && details) {
@@ -187,6 +197,7 @@ export function createSnapshotScreen({model, getSession, creation, notice}) {
         return;
       }
       if (button.dataset.inspect) {
+        const attempt = ++inspection;
         loading = true;
         fileView = null;
         fileComposing = false;
@@ -198,12 +209,18 @@ export function createSnapshotScreen({model, getSession, creation, notice}) {
           const result = await ctx.request(
             model.route(item.hostId, '/snapshots/' + item.id),
           );
-          if (ctx.isCurrent() && selected === key) details = result;
+          if (ctx.isCurrent() && attempt === inspection) details = result;
         } catch (error) {
-          if (ctx.isCurrent()) problem = error.message;
+          if (ctx.isCurrent() && attempt === inspection)
+            problem = error.message;
         } finally {
-          loading = false;
-          paint(ctx);
+          if (ctx.isCurrent() && attempt === inspection) {
+            loading = false;
+            paint(ctx);
+            ctx.root
+              .querySelector('#snapshot-detail-title, [role="alert"]')
+              ?.focus();
+          }
         }
         return;
       }
@@ -224,12 +241,7 @@ export function createSnapshotScreen({model, getSession, creation, notice}) {
         );
         if (!ctx.isCurrent()) return;
         model.trackJob(item.hostId, job.id);
-        if (selected === key) {
-          details = null;
-          selected = null;
-          fileView = null;
-          fileComposing = false;
-        }
+        if (selected === key) clearDetails();
         notice(
           'Deleting the selected snapshot. Progress appears in Operations.',
         );
@@ -244,6 +256,7 @@ export function createSnapshotScreen({model, getSession, creation, notice}) {
       paint(ctx);
       ctx.onDispose(() => {
         filters.composing = false;
+        if (loading) clearDetails();
         fileComposing = false;
         fileView = null;
         creation.cancel();
@@ -252,14 +265,10 @@ export function createSnapshotScreen({model, getSession, creation, notice}) {
     async refresh(ctx, options) {
       if (!['model', 'poll'].includes(options.reason)) await model.refresh();
       if (
-        details &&
+        selected &&
         !model.snapshot.snapshots.some((item) => serverKey(item) === selected)
-      ) {
-        details = null;
-        selected = null;
-        fileView = null;
-        fileComposing = false;
-      }
+      )
+        clearDetails();
       paint(ctx);
     },
   };

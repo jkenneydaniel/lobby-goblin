@@ -15,6 +15,10 @@ function fixture(options = {}) {
     dataset: {},
     children: [],
     attributes: {},
+    classList: {toggle() {}},
+    prepend() {},before() {},after() {},insertAdjacentHTML() {},replaceChildren() {},
+    replaceWith() {},
+    querySelector: () => null,
     append(child) {
       this.children.push(child);
     },
@@ -36,10 +40,11 @@ function fixture(options = {}) {
       createElement() {
         return {...node(), querySelector: find};
       },
-      querySelector: () => null,
+      querySelector: (selector) => selector==='main' ? node() : null,
+      addEventListener() {},
     };
   const context = vm.createContext({
-    document,navigationAllowed,
+    document, icon:()=>"",matchMedia:()=>({matches:false,addEventListener(){}}),navigationAllowed, URL, Blob, atob, fleetMarkPng: "",
     pagePath: (hash) => '/' + hash,
     serverPath: (value) => value,
     clearTimeout() {},
@@ -90,7 +95,8 @@ test('first-run navigation is gated only for modules that provide a setup guide'
 test('shared navigation retains role visibility, active state and update discovery', () => {
   const f = fixture();
   f.shell.session({username: 'Viewer', role: 'viewer'});
-  const [overview, settings] = f.find('.product-navigation').children;
+  const [server, admin] = f.find('.product-navigation').children;
+  const overview=server.children[1], settings=admin.children[1];
   assert.equal(overview.hidden, false);
   assert.equal(settings.hidden, true);
   f.shell.session({username: 'Owner', role: 'admin'});

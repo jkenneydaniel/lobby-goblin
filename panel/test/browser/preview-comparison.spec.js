@@ -1,3 +1,4 @@
+import {followPanelLink} from './fleet-navigation.js';
 import {test as base, expect} from '@playwright/test';
 import {origins, scope} from './playwright.config.js';
 import {trackPageRoutes} from './route-drain.js';
@@ -259,6 +260,7 @@ test('a late capture cannot pin an image after the candidate changes', async ({
   page,
 }) => {
   const state = await fixture(page);
+  const initialImages = await page.evaluate(() => globalThis.comparisonCreated.length);
   let release;
   state.hold = new Promise((resolve) => {
     release = resolve;
@@ -272,7 +274,7 @@ test('a late capture cannot pin an image after the candidate changes', async ({
     await expect(keep(page)).toBeEnabled();
     await expect(kept(page)).toBeHidden();
     expect(await page.evaluate(() => globalThis.comparisonCreated.length)).toBe(
-      0,
+      initialImages,
     );
     expect(state.jobs).toEqual([]);
   } finally {
@@ -298,10 +300,7 @@ test('keyboard expansion and remove/navigation release owned images without savi
   ).toBe(true);
   const second = await pin(page);
   await expect(page.locator('#draft-save-state')).toContainText('Draft saved');
-  await page
-    .getByRole('navigation', {name: /navigation/})
-    .getByRole('link', {name: 'Overview', exact: true})
-    .click();
+  await followPanelLink(page, 'Overview');
   await expect(page).toHaveURL(/#overview$/);
   await expect.poll(() => state.revoked.includes(second)).toBe(true);
   await page.evaluate(() => {

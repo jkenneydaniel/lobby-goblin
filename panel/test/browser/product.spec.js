@@ -109,7 +109,9 @@ test('Rust legacy software is explained and remains inaccessible to viewers', as
   await expect(page.locator('[data-source]')).toContainText('not converted automatically');
   await expect(page.getByRole('button', {name: 'Check Steam updates', exact: true})).toBeHidden();
   await page.context().clearCookies(); await login(page, 'rust', 'viewer');
+  await openFleetMenu(page);
   await expect(nav(page).getByRole('link', {name: 'Software', exact: true})).toBeHidden();
+  await closeFleetMenu(page);
   expect((await page.request.get(origins.rust + '/api/software-setup')).status()).toBe(403);
 });
 
@@ -306,9 +308,9 @@ test('Factorio preview dialogs belong to their capability activation and close a
   await expect(page.locator('#preview-dialog')).toBeVisible();
   await page.getByRole('button', {name: /Close preview/}).click();
   await expect(page.locator('#preview-dialog')).toBeHidden();
-  await nav(page).getByRole('link', {name: 'Map', exact: true}).click();
+  await followPanelLink(page, 'Map');
   await expect(page.locator('#preview-dialog')).toHaveCount(0);
-  await nav(page).getByRole('link', {name: 'Worlds', exact: true}).click();
+  await followPanelLink(page, 'Worlds');
   await expect(page.locator('#preview-dialog')).toHaveCount(1);
 });
 test('Factorio retries an unavailable capability template without replacing its session or duplicating controls', async ({
@@ -325,7 +327,9 @@ test('Factorio retries an unavailable capability template without replacing its 
       exact: true,
     }),
   ).toBeVisible();
+  await openFleetMenu(page);
   await expect(nav(page)).toBeVisible();
+  await closeFleetMenu(page);
   fail = false;
   await page.getByRole('button', {name: 'Try again', exact: true}).click();
   await expect(page.locator('#world-search')).toBeVisible();
@@ -425,7 +429,7 @@ test('Factorio keeps an unsaved world draft and its route when storage fails, th
   await expect(page.locator('#draft-save-state')).toContainText(
     'Draft storage unavailable',
   );
-  await nav(page).getByRole('link', {name: 'Overview', exact: true}).click();
+  await followPanelLink(page, 'Overview');
   await expect(page).toHaveURL(new RegExp(scope + '/#worlds/create$'));
   await expect(page.getByRole('textbox', {name: /^World name/})).toHaveValue(
     'Protected draft',
@@ -437,7 +441,7 @@ test('Factorio keeps an unsaved world draft and its route when storage fails, th
   await expect(page.locator('#draft-save-state')).toContainText(
     'Draft saved to your account',
   );
-  await nav(page).getByRole('link', {name: 'Overview', exact: true}).click();
+  await followPanelLink(page, 'Overview');
   await expect(page).toHaveURL(new RegExp(scope + '/#overview$'));
 });
 test('Factorio shared action forms submit only their declared parameters inside the server scope', async ({
@@ -509,16 +513,12 @@ test('shared configuration retains a draft across navigation and a rejected stal
     .getByLabel('Password', {exact: true})
     .fill('application-preview-password');
   await page.getByRole('button', {name: 'Sign in', exact: true}).click();
-  await nav(page)
-    .getByRole('link', {name: 'Configuration', exact: true})
-    .click();
+  await followPanelLink(page, 'Configuration');
   await page
     .getByLabel('Application name', {exact: true})
     .fill('Unsaved draft');
-  await nav(page).getByRole('link', {name: 'Services', exact: true}).click();
-  await nav(page)
-    .getByRole('link', {name: 'Configuration', exact: true})
-    .click();
+  await followPanelLink(page, 'Services');
+  await followPanelLink(page, 'Configuration');
   await expect(page.getByLabel('Application name', {exact: true})).toHaveValue(
     'Unsaved draft',
   );
@@ -551,10 +551,8 @@ test('shared configuration retains a draft across navigation and a rejected stal
       );
     })
     .toBe('succeeded');
-  await nav(page).getByRole('link', {name: 'Services', exact: true}).click();
-  await nav(page)
-    .getByRole('link', {name: 'Configuration', exact: true})
-    .click();
+  await followPanelLink(page, 'Services');
+  await followPanelLink(page, 'Configuration');
   await expect(page.locator('#settings-note')).toContainText(
     'draft is retained',
   );
@@ -654,7 +652,7 @@ test('a declaration-only deployment screen owns refresh, confirmation and delega
     .getByLabel('Password', {exact: true})
     .fill('application-preview-password');
   await page.getByRole('button', {name: 'Sign in', exact: true}).click();
-  await nav(page).getByRole('link', {name: 'Deployment', exact: true}).click();
+  await followPanelLink(page, 'Deployment');
   await expect(
     page.getByRole('heading', {name: 'Application deployment', exact: true}),
   ).toBeVisible();
@@ -678,8 +676,8 @@ test('a declaration-only deployment screen owns refresh, confirmation and delega
     .getByRole('button', {name: 'Cancel', exact: true})
     .click();
   expect(submissions).toEqual([]);
-  await nav(page).getByRole('link', {name: 'Services', exact: true}).click();
-  await nav(page).getByRole('link', {name: 'Deployment', exact: true}).click();
+  await followPanelLink(page, 'Services');
+  await followPanelLink(page, 'Deployment');
   await expect(deploy).toHaveCount(1);
   await deploy.click();
   await page
@@ -694,7 +692,7 @@ test('a declaration-only deployment screen owns refresh, confirmation and delega
     action: 'deploy',
     params: {confirm: true},
   });
-  await nav(page).getByRole('link', {name: 'Overview', exact: true}).click();
+  await followPanelLink(page, 'Overview');
   await expect(
     page.getByRole('button', {name: 'Start', exact: true}),
   ).toHaveCount(0);
@@ -722,15 +720,14 @@ test('a non-game definition shares configuration, services, logs, accounts and o
     .getByLabel('Password', {exact: true})
     .fill('application-preview-password');
   await page.getByRole('button', {name: 'Sign in', exact: true}).click();
+  await openFleetMenu(page);
   await expect(
     nav(page).getByRole('link', {name: 'Services', exact: true}),
   ).toBeVisible();
   await expect(
     nav(page).getByRole('link', {name: /Players|Worlds|Map/}),
   ).toHaveCount(0);
-  await nav(page)
-    .getByRole('link', {name: 'Configuration', exact: true})
-    .click();
+  await followPanelLink(page, 'Configuration');
   await page
     .getByLabel('Application name', {exact: true})
     .fill('Browser application');
@@ -748,14 +745,14 @@ test('a non-game definition shares configuration, services, logs, accounts and o
   await expect(page.getByLabel('Application name', {exact: true})).toHaveValue(
     'Browser application',
   );
-  await nav(page).getByRole('link', {name: 'Overview', exact: true}).click();
+  await followPanelLink(page, 'Overview');
   await page.getByRole('button', {name: 'Start', exact: true}).click();
   await expect(page.locator('#connection-state')).toHaveText('Ready');
   await page.screenshot({
     path: testInfo.outputPath('shared-application.png'),
     fullPage: true,
   });
-  await nav(page).getByRole('link', {name: 'Services', exact: true}).click();
+  await followPanelLink(page, 'Services');
   await expect(page.getByRole('cell', {name: 'web', exact: true})).toHaveCount(
     2,
   );
@@ -765,17 +762,15 @@ test('a non-game definition shares configuration, services, logs, accounts and o
   await expect(
     page.getByRole('cell', {name: 'scheduler', exact: true}),
   ).toHaveCount(2);
-  await nav(page)
-    .getByRole('link', {name: 'Configuration', exact: true})
-    .click();
+  await followPanelLink(page, 'Configuration');
   await expect(
     page.getByLabel('Application name', {exact: true}),
   ).toBeDisabled();
-  await nav(page).getByRole('link', {name: 'Logs', exact: true}).click();
+  await followPanelLink(page, 'Logs');
   await expect(page.locator('#logs')).toContainText(
     'Browser application / concurrency 3',
   );
-  await nav(page).getByRole('link', {name: 'Overview', exact: true}).click();
+  await followPanelLink(page, 'Overview');
   await page.getByRole('button', {name: 'Stop', exact: true}).click();
   await expect(page.getByRole('dialog')).toContainText(
     'queue workers and scheduler',
@@ -786,6 +781,7 @@ test('a non-game definition shares configuration, services, logs, accounts and o
     .click();
   await expect(page.locator('#connection-state')).toHaveText('Stopped');
   await followPanelLink(page, 'Accounts');
+  await page.getByRole('button',{name:'My sign-in'}).click();
   await expect(
     page.getByRole('heading', {name: 'Signed-in sessions', exact: true}),
   ).toBeVisible();
@@ -802,6 +798,7 @@ test('the shared application host filters delegated tools and the backend enforc
     .getByLabel('Password', {exact: true})
     .fill('application-preview-password');
   await page.getByRole('button', {name: 'Sign in', exact: true}).click();
+  await openFleetMenu(page);
   await expect(
     nav(page).getByRole('link', {name: 'Services', exact: true}),
   ).toBeVisible();
@@ -842,7 +839,7 @@ for (const field of ['Player limit', 'Autosave interval (seconds)']) {
       await route.fulfill({json: {...await response.json(), jobs, active: null}});
     });
     await login(page, 'rust');
-    await nav(page).getByRole('link', {name: 'Settings', exact: true}).click();
+    await followPanelLink(page, 'Settings');
     const settings = page.locator('#settings');
     const input = settings.getByRole('spinbutton', {name: field, exact: true});
     await expect(input).toBeEnabled();
@@ -885,9 +882,9 @@ test('Rust navigation cancels a delayed players load before another screen rende
       .catch(() => {});
   });
   await login(page, 'rust');
-  await nav(page).getByRole('link', {name: 'Players', exact: true}).click();
+  await followPanelLink(page, 'Players');
   await started;
-  await nav(page).getByRole('link', {name: 'Settings', exact: true}).click();
+  await followPanelLink(page, 'Settings');
   await expect(page.locator('[data-view=settings]')).toBeVisible();
   release();
   await expect(page.locator('#settings input').first()).toBeVisible();
@@ -923,6 +920,7 @@ test('fleet sign-out cancels pending host reads before an assigned account signs
   await page.getByRole('button', {name: 'Sign in', exact: true}).click();
   await expect(page.locator('#servers')).toContainText('Friday factory');
   await expect(page.locator('#servers')).not.toContainText('Island crew');
+  await openFleetMenu(page);
   await expect(
     nav(page).getByRole('link', {name: 'Hosts', exact: true}),
   ).toBeHidden();
@@ -936,13 +934,14 @@ test('a third game contributes delegated tools through the shared shell and oper
     .getByLabel('Password', {exact: true})
     .fill('arena-preview-password');
   await page.getByRole('button', {name: 'Sign in', exact: true}).click();
-  await nav(page).getByRole('link', {name: 'Arena', exact: true}).click();
+  await followPanelLink(page, 'Arena');
   const before = Number(await page.locator('#arena-score').textContent());
   await page.getByRole('button', {name: 'Rotate arena', exact: true}).click();
   // Completion can first be observed on the shell's next five-second poll.
   await expect(page.locator('#arena-score')).toHaveText(String(before + 1), {
     timeout: 15_000,
   });
+  await openFleetMenu(page);
   await expect(
     nav(page).getByRole('link', {name: 'Arena', exact: true}),
   ).toHaveAttribute('aria-current', 'page');
@@ -956,6 +955,7 @@ test('a third game cannot expose or authorize its custom action without its expl
     .getByLabel('Password', {exact: true})
     .fill('arena-preview-password');
   await page.getByRole('button', {name: 'Sign in', exact: true}).click();
+  await openFleetMenu(page);
   await expect(
     nav(page).getByRole('link', {name: 'Overview', exact: true}),
   ).toBeVisible();
@@ -986,6 +986,28 @@ async function factorio(page, hash = '#overview', {onboarding = false} = {}) {
   });
   await page.goto(origins.factorio + scope + '/' + hash);
 }
+test('scoped server menu reveals every permitted destination and preserves the server path', async ({page}, info) => {
+  await factorio(page);
+  const timestamp = page.locator('.application-metrics > div').filter({hasText: 'Last confirmed save'}).locator('strong');
+  await expect(timestamp).toHaveText(/\d/);
+  await expect(timestamp).not.toHaveText(/T\d\d:/);
+  await expect(page.locator('.product-mark')).toHaveJSProperty('complete', true);
+  const menu = page.locator('.fleet-menu-toggle');
+  if (info.project.name === 'mobile') {
+    await menu.click();
+    await expect(menu).toHaveAttribute('aria-expanded', 'true');
+    await expect(nav(page).getByRole('link', {name:'Operations', exact:true})).toBeInViewport();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeFocused();
+    await menu.click();
+  } else await expect(menu).toBeHidden();
+  await followPanelLink(page, 'Operations');
+  await expect(page).toHaveURL(origins.factorio + scope + '/#operations');
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await openFleetMenu(page);
+  await expect(nav(page).getByRole('link', {name:'Operations', exact:true})).toBeInViewport();
+});
+
 async function login(page, game, username = 'admin') {
   await page.goto(origins[game]);
   await page.getByLabel('Username', {exact: true}).fill(username);
@@ -1058,6 +1080,7 @@ test('scoped world creation keeps the server pathname through completion and rel
   await page.getByRole('button', {name: /Create world/}).click();
   await expect(page).toHaveURL(origins.factorio + scope + '/#worlds/created');
   await page.reload();
+  await openFleetMenu(page);
   await expect(
     nav(page).getByRole('link', {name: 'Worlds', exact: true}),
   ).toHaveAttribute('aria-current', 'page');
@@ -1071,10 +1094,13 @@ test('Factorio setup can be deferred without hiding server navigation', async ({
   page,
 }) => {
   await factorio(page, '#setup', {onboarding: true});
+  await openFleetMenu(page);
   await expect(nav(page)).toBeHidden();
+  await closeFleetMenu(page);
   await page.getByRole('link', {name: 'Do this later', exact: true}).click();
+  await openFleetMenu(page);
   await expect(nav(page)).toBeVisible();
-  await nav(page).getByRole('link', {name: 'Worlds', exact: true}).click();
+  await followPanelLink(page, 'Worlds');
   await expect(page).toHaveURL(origins.factorio + scope + '/#worlds');
 });
 
@@ -1083,6 +1109,7 @@ test('completing Factorio setup reveals navigation immediately', async ({
 }) => {
   await factorio(page, '#setup', {onboarding: true});
   await page.locator('#finish-setup').click();
+  await openFleetMenu(page);
   await expect(nav(page)).toBeVisible();
   await expect(page).toHaveURL(new RegExp(scope + '/#overview$'));
 });
@@ -1107,6 +1134,7 @@ test('a delayed session never flashes the sign-in form', async ({page}) => {
   await expect(page.locator('#session-loading')).toBeVisible();
   await expect(page.locator('#auth')).toBeHidden();
   release();
+  await openFleetMenu(page);
   await expect(nav(page)).toBeVisible();
 });
 
@@ -1169,7 +1197,9 @@ test('Rust confirms interruption and cancellation sends no operation', async ({
   page,
 }) => {
   await login(page, 'rust');
+  await openFleetMenu(page);
   await expect(nav(page)).toBeVisible();
+  await closeFleetMenu(page);
   await expect(page.locator('#server-name')).toHaveText('North Coast · Rust');
   const writes = [];
   page.on('request', (req) => {
@@ -1240,9 +1270,11 @@ test('fleet viewers cannot access administrative controls or write endpoints', a
   await expect(
     page.getByRole('button', {name: 'Create server', exact: true}),
   ).toBeHidden();
+  await openFleetMenu(page);
   await expect(
     nav(page).getByRole('link', {name: 'Accounts', exact: true}),
   ).toBeHidden();
+  await closeFleetMenu(page);
   await expect(page.locator('[data-publish],[data-remove]')).toHaveCount(0);
   const session = await (
     await page.request.get(origins.fleet + '/api/session')
@@ -1332,6 +1364,7 @@ for (const remote of [false, true])
     await page.getByRole('button', {name: 'Sign in', exact: true}).click();
     await expect(page.locator('#shell')).toBeVisible();
     await expect(page).toHaveURL(origins.fleet + prefix + '/#accounts');
+    if (remote) await page.getByRole('button', {name:'My sign-in'}).click();
     await expect(
       page.getByRole('heading', {name: 'Signed-in sessions', exact: true}),
     ).toBeVisible();
@@ -1345,11 +1378,12 @@ for (const remote of [false, true])
         'server.operate',
         'server.view',
       ]);
+      await openFleetMenu(page);
       await expect(
         nav(page).getByRole('link', {name: 'Mods', exact: true}),
       ).toBeHidden();
     }
-    await nav(page).getByRole('link', {name: 'Overview', exact: true}).click();
+    await followPanelLink(page, 'Overview');
     await expect(
       page.getByRole('button', {name: 'Save now', exact: true}),
     ).toBeEnabled();
@@ -1440,16 +1474,20 @@ for (const game of ['factorio', 'rust', 'fleet']) {
       }
       await expect(
         page.getByRole('heading', {
-          name: game === 'rust' ? 'Accounts' : 'Account and access',
+          name: game === 'factorio' ? 'Account and access' : 'Accounts',
           exact: true,
         }),
       ).toBeVisible();
+      await expect(page.locator('[data-users]')).toBeVisible();
+      await expect(page.locator('[data-password]')).toBeHidden();
+      await page.getByRole('button',{name:'My sign-in'}).click();
       await expect(
         page.getByText('This session', {exact: false}),
       ).toBeVisible();
       await expect(
         page.getByLabel('Current password', {exact: true}),
       ).toBeVisible();
+      await page.getByRole('button',{name:'Invitations',exact:true}).click();
       await page
         .getByRole('button', {name: 'Create invitation', exact: true})
         .click();
@@ -1506,6 +1544,7 @@ test('password confirmation and renewed CSRF are shared by the scoped account pa
     return route.fulfill({json: {token: 'synthetic-renewed-invitation'}});
   });
   await factorio(page, '#accounts');
+  await page.getByRole('button',{name:'My sign-in'}).click();
   await page
     .getByLabel('Current password', {exact: true})
     .fill('old-fixture-password');
@@ -1529,6 +1568,7 @@ test('password confirmation and renewed CSRF are shared by the scoped account pa
   await expect(page.getByLabel('Current password', {exact: true})).toHaveValue(
     '',
   );
+  await page.getByRole('button',{name:'Invitations',exact:true}).click();
   await page
     .getByRole('button', {name: 'Create invitation', exact: true})
     .click();
@@ -1552,9 +1592,7 @@ for (const game of ['factorio', 'rust']) {
       if (game === 'factorio') await factorio(page, '#backups');
       else {
         await login(page, 'rust');
-        await nav(page)
-          .getByRole('link', {name: 'Backups', exact: true})
-          .click();
+        await followPanelLink(page, 'Backups');
       }
       await expect(
         page.getByRole('heading', {name: 'Saved archives', exact: true}),
@@ -1637,7 +1675,7 @@ test('Rust backup completion refreshes archives without erasing an unsaved sched
     await route.fulfill({response});
   });
   await login(page, 'rust');
-  await nav(page).getByRole('link', {name: 'Backups', exact: true}).click();
+  await followPanelLink(page, 'Backups');
   await page.getByLabel('Every (hours)', {exact: true}).fill('17');
   const before = backupReads;
   await page.getByRole('button', {name: 'Create backup', exact: true}).click();
@@ -1665,7 +1703,7 @@ test('extracted Factorio views remain navigable inside a remote server scope', a
     ['Settings', '#settings-form'],
     ['Map', '#world-map'],
   ]) {
-    await nav(page).getByRole('link', {name: label, exact: true}).click();
+    await followPanelLink(page, label);
     await expect(page.locator(selector)).toBeVisible();
     await expect(page).toHaveURL(
       new RegExp('^' + origins.factorio + scope + '/'),
@@ -1760,7 +1798,7 @@ test('extracted Rust mod tools keep stopped-server restrictions', async ({
   page,
 }) => {
   await login(page, 'rust');
-  await nav(page).getByRole('link', {name: 'Mods', exact: true}).click();
+  await followPanelLink(page, 'Mods');
   await expect(page.locator('#framework-current')).toContainText('Vanilla');
   await expect(
     page.getByRole('button', {name: 'Install / update plugin', exact: true}),
@@ -1810,12 +1848,14 @@ test('assigned-server accounts see only assigned servers and permitted tools', a
   await expect(
     page.getByRole('button', {name: 'Save now', exact: true}),
   ).toBeEnabled();
+  await openFleetMenu(page);
   await expect(
     nav(page).getByRole('link', {name: 'Mods', exact: true}),
   ).toBeHidden();
   await expect(
     nav(page).getByRole('link', {name: 'Settings', exact: true}),
   ).toBeHidden();
+  await closeFleetMenu(page);
   const denied = await page.request.get(
     origins.fleet + '/servers/' + 'c'.repeat(32) + '/api/status',
   );
@@ -1829,17 +1869,59 @@ test('assigned-server accounts see only assigned servers and permitted tools', a
   ).toBeHidden();
 });
 
+test('the shared sidebar connects a fleet server, account tasks and update controls', async ({page}) => {
+  await login(page, 'fleet', 'Preview');
+  const sidebar = page.locator('.fleet-sidebar');
+  const active = sidebar.locator('[aria-current="page"]');
+  const server = page.locator('.server-row').filter({hasText: 'Friday factory'}).first();
+  await server.getByRole('link', {name: 'Open server'}).click();
+  await openFleetMenu(page);
+  await expect(active).toHaveText('Overview');
+  await expect(sidebar.getByRole('link', {name: 'All servers'})).toHaveAttribute('href', '/');
+  await sidebar.getByRole('link', {name: 'All servers'}).click();
+  await expect(server).toBeVisible();
+  await openFleetMenu(page);
+  await expect(active).toHaveText('Servers');
+  await followPanelLink(page, 'Accounts');
+  await expect(page.getByRole('button', {name: 'People', exact: true})).toHaveAttribute('aria-pressed', 'true');
+  const viewer = page.locator('.account-entry').filter({hasText: 'Viewer'});
+  await viewer.locator('summary').click();
+  await viewer.getByRole('button', {name: 'Remove', exact: true}).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Remove Viewer?');
+  await dialog.getByRole('button', {name: 'Cancel'}).click();
+  await expect(viewer).toBeVisible();
+  await page.getByRole('button', {name: /Invite someone/}).click();
+  const role = page.getByLabel('Invitation role');
+  await expect(role).toBeFocused();
+  await role.selectOption('member');
+  await page.getByRole('button', {name: 'People', exact: true}).click();
+  await page.getByRole('button', {name: 'Invitations', exact: true}).click();
+  await expect(role).toHaveValue('member');
+  await followPanelLink(page, 'Updates');
+  await expect(page.locator('.update-entry').filter({hasText: 'Friday factory'}).first()
+    .getByRole('link', {name: 'Manage updates'})).toHaveAttribute('href', /#settings\/updates$/);
+  await openFleetMenu(page);
+  await expect(active).toHaveText('Updates');
+});
+
 test('administrators can review assigned-server permissions and audit access changes', async ({
   page,
 }, testInfo) => {
   await login(page, 'fleet', 'Preview');
   await followPanelLink(page, 'Accounts');
+  await page.getByRole('button',{name:'Server access',exact:true}).click();
   const form = page.locator('[data-assignments]');
   await expect(form.locator('[name=username]')).toHaveValue('Assigned');
   await expect(form.locator('[name=scope]')).toHaveValue(
     '/servers/' + 'b'.repeat(32),
   );
   await expect(form.locator('[value="server.view"]')).toBeChecked();
+  const groups = form.locator('.permission-group');
+  await expect(groups.first().locator('summary')).toContainText('2 selected');
+  await expect(form.locator('[value="mods.manage"]')).toBeHidden();
+  for (const group of ['Mods and software','Factorio','Rust'])
+    await groups.locator('summary').filter({hasText:group}).click();
   await expect(form.locator('[value="mods.manage"]')).toBeVisible();
   await expect(form.locator('[value="images.change"]')).toBeVisible();
   await expect(
@@ -1850,6 +1932,12 @@ test('administrators can review assigned-server permissions and audit access cha
   ).toBeVisible();
   await form.locator('[value="settings.read"]').check();
   await form.locator('[value="application.factorio.map.view"]').check();
+  await expect(groups.locator('summary').filter({hasText:'Factorio'})).toContainText('1 selected');
+  await page.getByRole('button',{name:'People', exact:true}).click();
+  await page.locator('.account-entry').filter({hasText:'Assigned servers'}).locator('summary').click();
+  await page.getByRole('button',{name:'Edit server access'}).click();
+  await expect(form.locator('[value="settings.read"]')).toBeChecked();
+  await expect(form.locator('[value="application.factorio.map.view"]')).toBeChecked();
   await form
     .getByRole('button', {name: 'Save server access', exact: true})
     .click();
@@ -1860,6 +1948,7 @@ test('administrators can review assigned-server permissions and audit access cha
   await expect(page.locator('.product-feedback')).toContainText(
     'Server access updated',
   );
+  await page.getByRole('button',{name:'Audit history',exact:true}).click();
   await page
     .getByRole('button', {name: 'Refresh audit history', exact: true})
     .click();
@@ -1874,9 +1963,11 @@ test('administrators can review assigned-server permissions and audit access cha
         globalThis.innerWidth,
     ),
   ).toBe(true);
+  await page.getByRole('button',{name:'Server access',exact:true}).click();
   await page
     .locator('[data-server-access]')
     .screenshot({path: testInfo.outputPath('server-permissions.png')});
+  await page.getByRole('button',{name:'Audit history',exact:true}).click();
   await page
     .locator('[data-audit-history]')
     .screenshot({path: testInfo.outputPath('audit-history.png')});
@@ -1969,7 +2060,7 @@ test('delegated Factorio mod and game-image tools are explicit and keep panel co
   await expect(
     page.getByRole('link', {name: 'Diagnostics', exact: true}),
   ).toBeHidden();
-  await nav(page).getByRole('link', {name: 'Mods', exact: true}).click();
+  await followPanelLink(page, 'Mods');
   await expect(page.locator('.ml-status')).toContainText('Factorio Mod Portal');
   await expect(page.locator('.ml-account')).toBeHidden();
   await expect(
@@ -1981,6 +2072,7 @@ test('delegated Rust mod access leaves lifecycle and settings ungranted', async 
   page,
 }) => {
   await login(page, 'rust', 'member');
+  await openFleetMenu(page);
   await expect(
     nav(page).getByRole('link', {name: 'Mods', exact: true}),
   ).toBeVisible();
@@ -1988,7 +2080,7 @@ test('delegated Rust mod access leaves lifecycle and settings ungranted', async 
     nav(page).getByRole('link', {name: 'Settings', exact: true}),
   ).toBeHidden();
   await expect(page.locator('[data-action=start]')).toBeHidden();
-  await nav(page).getByRole('link', {name: 'Mods', exact: true}).click();
+  await followPanelLink(page, 'Mods');
   await expect(page.locator('#framework-current')).toContainText('Vanilla');
   await expect(page.locator('#plugin-upload button')).toBeDisabled();
   const denied = await page.request.get(origins.rust + '/api/settings');
@@ -2041,6 +2133,7 @@ test('accounts without assignments open their own account tools without server p
   await expect(
     page.getByRole('heading', {name: 'Signed-in sessions', exact: true}),
   ).toBeVisible();
+  await openFleetMenu(page);
   await expect(
     nav(page).getByRole('link', {name: 'Overview', exact: true}),
   ).toBeHidden();
@@ -2048,6 +2141,7 @@ test('accounts without assignments open their own account tools without server p
   await expect(
     page.getByRole('heading', {name: 'Signed-in sessions', exact: true}),
   ).toBeVisible();
+  await openFleetMenu(page);
   await expect(
     nav(page).getByRole('link', {name: 'Overview', exact: true}),
   ).toBeHidden();
@@ -2463,6 +2557,29 @@ test('fleet operation history clears stale counts and expansion across hosts wit
   await expect(list).toContainText('local backup');
   await expect(list.locator('details')).not.toHaveAttribute('open', '');
 });
+test('fleet history failures wait for a deliberate retry and retain the selected filters', async ({page}) => {
+  let reads = 0;
+  await page.clock.install();
+  await page.route('**/api/operations', route => ++reads === 1
+    ? route.fulfill({status: 503, json: {error: 'History unavailable.'}})
+    : route.fulfill({json: historyFixture('fleet-backup')}));
+  await login(page, 'fleet', 'Preview');
+  await followPanelLink(page, 'Operations');
+  const error = page.locator('[data-operation-error]');
+  await expect(error).toContainText('History unavailable.');
+  await expect(page.locator('[data-operation-count]')).toBeEmpty();
+  const search = page.getByRole('searchbox', {name: 'Find operations'});
+  expect((await search.boundingBox()).width).toBeGreaterThan(150);
+  await search.fill('backup');
+  await page.clock.runFor(11000);
+  expect(reads).toBe(1);
+  await page.getByRole('button', {name: 'Refresh history'}).click();
+  await expect(page.locator('[data-operation-list]')).toContainText('fleet backup');
+  await expect(error).toBeHidden();
+  await expect(search).toHaveValue('backup');
+  expect(reads).toBe(2);
+});
+
 test('fleet keeps jobs and recovery visible while Operations history waits for a refresh', async ({page}) => {
   const history = historyFixture('fleet-backup', {required: false});
   const job = {id: 'live', action: 'create', state: 'running', message: 'Creating a fixture server'};
@@ -2508,16 +2625,11 @@ for (const username of ['Viewer', 'Assigned'])
         name: 'Operations',
         exact: true,
       });
-      // Existing fleet navigation keeps owner-only links for unscoped viewers.
-      if (username === 'Viewer') {
-        await openFleetMenu(page);
-        await expect(operations).toBeVisible();
-        await closeFleetMenu(page);
-      }
-      else {
-        await expect(operations).toBeHidden();
-        await page.goto(origins.fleet + '/#operations');
-      }
+      await openFleetMenu(page);
+      await expect(operations).toBeHidden();
+      await closeFleetMenu(page);
+      await page.goto(origins.fleet + '/#operations');
+      await expect(page).toHaveURL(origins.fleet + '/#servers');
       await expect(
         page.getByRole('searchbox', {name: 'Find operations'}),
       ).toBeHidden();
@@ -2848,6 +2960,7 @@ test('world management alone does not expose the Factorio map or fetch its data'
   );
   await page.goto(origins.factorio + scope + '/#map');
   await expect(page).toHaveURL(origins.factorio + scope + '/#overview');
+  await openFleetMenu(page);
   await expect(
     nav(page).getByRole('link', {name: 'Map', exact: true}),
   ).toHaveCount(0);
@@ -2888,7 +3001,7 @@ for (const username of ['framework', 'plugins', 'configuration']) {
         }),
       );
       await login(page, 'rust', username);
-      await nav(page).getByRole('link', {name: 'Mods', exact: true}).click();
+      await followPanelLink(page, 'Mods');
       await expect(page.locator('#framework-current')).toContainText('Vanilla');
       await expect(page.locator('#framework button[type=submit]')).toBeEnabled({
         enabled: username === 'framework',
@@ -2905,6 +3018,7 @@ for (const username of ['framework', 'plugins', 'configuration']) {
       await expect(page.locator('#mod-library')).toBeVisible({
         visible: username === 'plugins',
       });
+      await openFleetMenu(page);
       await expect(
         nav(page).getByRole('link', {name: 'Settings', exact: true}),
       ).toHaveCount(0);
@@ -2988,6 +3102,7 @@ test('audit history replaces rows per cursor and retains the submitted search un
     });
   });
   await factorio(page, '#accounts');
+  await page.getByRole('button',{name:'Audit history',exact:true}).click();
   const audit = page.locator('[data-audit-history]'),
     rows = audit.locator('tbody tr'),
     older = audit.getByRole('button', {name: 'Older events'}),

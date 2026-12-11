@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -613,6 +614,13 @@ test('Steam workers use a clean environment, bounded output and complete cancell
 });
 
 test('the reviewed native platform survives clean worker execution without forwarding arbitrary environment', async () => {
+  // macOS can add this key even when the child starts with an empty environment.
+  // Accept only the value observed in an independent, empty Node child.
+  const encoding = process.platform === 'darwin'
+    ? JSON.parse(execFileSync(process.execPath, [
+        '-e', 'console.log(JSON.stringify(process.env.__CF_USER_TEXT_ENCODING ?? null))',
+      ], {env: {}, encoding: 'utf8', timeout: 10000}))
+    : null;
   const previous = process.env.STEAM_PLATFORM;
   process.env.LOBBY_STEAM_PLATFORM_FIXTURE_SECRET = 'must-not-inherit';
   try {
@@ -624,7 +632,13 @@ test('the reviewed native platform survives clean worker execution without forwa
       ));
       assert.equal(environment.STEAM_PLATFORM, platform === 'linux64' ? 'linux64' : undefined);
       assert.equal(environment.LOBBY_STEAM_PLATFORM_FIXTURE_SECRET, undefined);
-      assert.deepEqual(Object.keys(environment).sort(), ['HOME', 'LANG', 'LC_ALL', 'PATH', ...(platform === 'linux64' ? ['STEAM_PLATFORM'] : [])].sort());
+      const expected = ['HOME', 'LANG', 'LC_ALL', 'PATH'];
+      if (platform === 'linux64') expected.push('STEAM_PLATFORM');
+      if (encoding !== null) {
+        assert.equal(environment.__CF_USER_TEXT_ENCODING, encoding);
+        expected.push('__CF_USER_TEXT_ENCODING');
+      }
+      assert.deepEqual(Object.keys(environment).sort(), expected.sort());
     }
   } finally {
     if (previous === undefined) delete process.env.STEAM_PLATFORM;

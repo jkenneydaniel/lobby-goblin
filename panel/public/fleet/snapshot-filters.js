@@ -84,7 +84,7 @@ export function snapshotCollection(snapshot, admin, filters) {
       )
       .join('');
   };
-  return `<div class="snapshot-filters" role="search" aria-label="Find snapshots"><label>Find snapshots<input type="search" data-snapshot-filter="search" maxlength="200" value="${esc(filters.search)}" placeholder="Title, source, application or host"></label><label>Filter snapshots by application<select data-snapshot-filter="application"><option value="">All applications</option>${options(applications, filters.application, 'Selected application (not in current list)')}</select></label><label>Filter snapshots by host<select data-snapshot-filter="host"><option value="">All hosts</option>${options(hosts, filters.host, 'Selected host (not in current list)')}</select></label><label>Sort snapshots<select data-snapshot-filter="sort">${options(
+  return `<div class="snapshot-filters" role="search" aria-label="Find snapshots"><label>Find snapshots<input type="search" data-snapshot-filter="search" maxlength="200" value="${esc(filters.search)}" placeholder="Title, source, application or host"></label><label>Application<select aria-label="Filter snapshots by application" data-snapshot-filter="application"><option value="">All applications</option>${options(applications, filters.application, 'Selected application (not in current list)')}</select></label><label>Host<select aria-label="Filter snapshots by host" data-snapshot-filter="host"><option value="">All hosts</option>${options(hosts, filters.host, 'Selected host (not in current list)')}</select></label><label>Sort<select aria-label="Sort snapshots" data-snapshot-filter="sort">${options(
     new Map([
       ['newest', 'Newest first'],
       ['oldest', 'Oldest first'],
@@ -95,5 +95,6 @@ export function snapshotCollection(snapshot, admin, filters) {
   )}</select></label><button type="button" data-clear-snapshot-filters ${active ? '' : 'disabled'}>Clear filters</button></div>
     <p class="snapshot-count" role="status" aria-live="polite" aria-atomic="true">${visible.pages > 1 ? '' : 'Showing '}${snapshots.length}${visible.pages > 1 ? ' matching' : ''} of ${snapshot.snapshots.length} ${snapshot.snapshots.length === 1 ? 'snapshot' : 'snapshots'}</p>
     ${listPageControls(visible)}
+    ${snapshot.hosts?.some((host) => !host.connected && (!filters.host || host.id === filters.host)) ? '<p class="server-inventory-note" role="status">Some hosts are unavailable. Their snapshots may be missing or out of date.</p>' : ''}
     ${!snapshots.length && snapshot.snapshots.length ? '<div class="empty snapshot-no-matches"><h2>No matching snapshots</h2><p>Try another search or clear the filters to see all your snapshots.</p></div>' : snapshotCards({...snapshot, snapshots: visible.items}, admin)}`;
 }

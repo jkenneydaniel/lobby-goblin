@@ -1,3 +1,4 @@
+import {openFleetMenu, closeFleetMenu, followPanelLink, signOutOfPanel} from './fleet-navigation.js';
 import {test as base, expect} from '@playwright/test';
 import {scope, origins} from './playwright.config.js';
 import {trackPageRoutes} from './route-drain.js';
@@ -68,6 +69,7 @@ async function open(page, game, state, username) {
           : 'application-preview-password',
       );
     await page.getByRole('button', {name: 'Sign in', exact: true}).click();
+    await openFleetMenu(page);
     await nav(page)
       .getByRole('link', {name: 'Activity', exact: true})
       .or(nav(page).getByRole('link', {name: 'Logs', exact: true}))
@@ -148,8 +150,8 @@ test('query and caret survive refresh/navigation; empty output and failed refres
       input.selectionEnd,
     ]),
   ).toEqual([1, 3]);
-  await nav(page).getByRole('link', {name: 'Overview', exact: true}).click();
-  await nav(page).getByRole('link', {name: 'Activity', exact: true}).click();
+  await followPanelLink(page, 'Overview');
+  await followPanelLink(page, 'Activity');
   await expect(search(page)).toHaveValue('error');
   await expect(count(page)).toHaveText('Showing 1 of 2 loaded lines.');
   data.failed = true;
@@ -186,8 +188,8 @@ test('a late refresh cannot overwrite newer output or another activation', async
     await expect(page.locator('#logs')).toHaveText('ERROR new output');
     release();
     await expect(page.locator('#logs')).toHaveText('ERROR new output');
-    await nav(page).getByRole('link', {name: 'Overview', exact: true}).click();
-    await nav(page).getByRole('link', {name: 'Activity', exact: true}).click();
+    await followPanelLink(page, 'Overview');
+    await followPanelLink(page, 'Activity');
     await expect(page.locator('#logs')).toHaveText('ERROR new output');
     expect(data.writes).toEqual([]);
   } finally {
@@ -202,30 +204,32 @@ test('session reset drops prior search and lower privilege accounts cannot gain 
   await search(page).fill('private prior search');
   await Promise.all([
     page.waitForEvent('load'),
-    page.getByRole('button', {name: 'Sign out', exact: true}).click(),
+    signOutOfPanel(page),
   ]);
   await page.getByLabel('Username', {exact: true}).fill('Owner');
   await page
     .getByLabel('Password', {exact: true})
     .fill('application-preview-password');
   await page.getByRole('button', {name: 'Sign in', exact: true}).click();
-  await nav(page).getByRole('link', {name: 'Logs', exact: true}).click();
+  await followPanelLink(page, 'Logs');
   await expect(search(page)).toHaveValue('');
   await Promise.all([
     page.waitForEvent('load'),
-    page.getByRole('button', {name: 'Sign out', exact: true}).click(),
+    signOutOfPanel(page),
   ]);
   await page.getByLabel('Username', {exact: true}).fill('Read');
   await page
     .getByLabel('Password', {exact: true})
     .fill('application-preview-password');
   await page.getByRole('button', {name: 'Sign in', exact: true}).click();
+  await openFleetMenu(page);
   await expect(
     page.getByRole('button', {name: 'Sign out', exact: true}),
   ).toBeVisible();
   await expect(
     nav(page).getByRole('link', {name: 'Logs', exact: true}),
   ).toHaveCount(0);
+  await closeFleetMenu(page);
   const before = data.reads;
   await page.evaluate(() => {
     globalThis.location.hash = '#logs';
@@ -388,9 +392,9 @@ test('copy progress is asynchronous, duplicate clicks are blocked, and changed v
   await expect(copyLines(page)).toBeEnabled();
   await expect(copyResult(page)).toBeEmpty();
   await copyLines(page).click();
-  await nav(page).getByRole('link', {name: 'Overview', exact: true}).click();
+  await followPanelLink(page, 'Overview');
   await page.evaluate(() => globalThis.finishLogCopy());
-  await nav(page).getByRole('link', {name: 'Activity', exact: true}).click();
+  await followPanelLink(page, 'Activity');
   await expect(search(page)).toHaveValue('error');
   await expect(copyResult(page)).toBeEmpty();
   await expect(copyLines(page)).toBeEnabled();
@@ -409,7 +413,7 @@ test('sign-out discards pending clipboard state before another account signs in'
     1,
   );
   const oldDocument = await page.evaluate(() => performance.timeOrigin);
-  await page.getByRole('button', {name: 'Sign out', exact: true}).click();
+  await signOutOfPanel(page);
   await page.waitForFunction(
     (old) => performance.timeOrigin !== old,
     oldDocument,
@@ -419,6 +423,7 @@ test('sign-out discards pending clipboard state before another account signs in'
     .getByLabel('Password', {exact: true})
     .fill('application-preview-password');
   await page.getByRole('button', {name: 'Sign in', exact: true}).click();
+  await openFleetMenu(page);
   await expect(
     nav(page).getByRole('link', {name: 'Logs', exact: true}),
   ).toHaveCount(0);

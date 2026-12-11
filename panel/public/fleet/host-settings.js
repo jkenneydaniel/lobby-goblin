@@ -198,7 +198,8 @@ export function createHostSettings({request, getSession, error}) {
       renderHostSettings();
       return;
     }
-    if (reading) return reading.promise;
+    if (reading && !resetDraft) return reading.promise;
+    if (reading) invalidateRead();
     const version = generation,
       call = {record, abort: new AbortController(), promise: null};
     reading = call;
@@ -397,6 +398,14 @@ export function createHostSettings({request, getSession, error}) {
     setHosts,
     dispose() {
       active = false;
+      // Do not expose a previous host's enabled form while remounting.
+      for (const id of [
+        'host-settings-host',
+        'reload-host',
+        'host-budget',
+        'save-host-settings',
+      ])
+        $('#' + id).disabled = true;
       invalidateRead();
       shown = '';
       for (const record of states.values()) {

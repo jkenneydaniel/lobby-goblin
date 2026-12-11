@@ -1,4 +1,4 @@
-import {createApi, pollEvery, serverState} from '../client.js';
+import {createApi, pollEvery} from '../client.js';
 import {serverPath, pagePath} from '../scope.js';
 import {createSessionController} from '../shared/session.js';
 import {createOperationController} from '../shared/operations.js';
@@ -170,7 +170,6 @@ export async function mountApplication({extensions = {}} = {}) {
       if (user !== principal || epoch !== attempt) return;
       status = value;
       shell.status({...value, activeJob: operations.active});
-      $('#connection-state').textContent = serverState(value).label;
       $('#connection-warning').textContent =
         value.imageMigration?.message || value.error || '';
       $('#connection-warning').hidden = !value.imageMigration && !value.error;
@@ -279,6 +278,8 @@ export async function mountApplication({extensions = {}} = {}) {
       shell.active(currentRoute.parent.id);
       shell.session(user);
       $('#page-title').textContent = currentRoute.screen.label;
+      document.title =
+        'Lobby Goblin · ' + contract.name + ' · ' + currentRoute.screen.label;
       const sections = $('#application-sections');
       sections.replaceChildren();
       const parent = currentRoute.parent;

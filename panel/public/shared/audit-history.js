@@ -8,7 +8,7 @@ export function mountAuditHistory(root, {request, notify}) {
     version = 0;
   root.classList.add('audit-history');
   root.innerHTML =
-    '<form class="compact-toolbar" data-audit-filter><label>History<select name="source"><option value="audit">Access and management requests</option><option value="operation-audit">Operation outcomes on this host or server</option></select></label><label>Filter actor, action or server<input name="search" maxlength="80" type="search"></label><button>Refresh audit history</button></form><p class="hint" data-audit-retention></p><nav class="list-pages" aria-label="Audit pages" hidden><button type="button" data-audit-newer>Newer events</button><span role="status" tabindex="-1" data-audit-page></span><button type="button" data-audit-older>Older events</button></nav><div class="table-wrap" role="region" aria-label="Audit history table" tabindex="0"><table><caption>Recorded requests and outcomes. Accepted requests may still be running.</caption><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Outcome</th></tr></thead><tbody data-audit-events></tbody></table></div>';
+    '<form class="compact-toolbar" data-audit-filter><label>History<select name="source"><option value="audit">Access and management requests</option><option value="operation-audit">Operation outcomes on this host or server</option></select></label><label>Filter actor, action or server<input name="search" maxlength="80" type="search"></label><button>Refresh audit history</button></form><p class="hint" data-audit-retention></p><nav class="list-pages" aria-label="Audit pages" hidden><button type="button" data-audit-newer>Newer events</button><span role="status" tabindex="-1" data-audit-page></span><button type="button" data-audit-older>Older events</button></nav><div class="table-wrap" role="region" aria-label="Audit history table" tabindex="0"><table role="table"><caption>Recorded requests and outcomes. Accepted requests may still be running.</caption><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">When</th><th role="columnheader" scope="col">Who</th><th role="columnheader" scope="col">Action</th><th role="columnheader" scope="col">Target</th><th role="columnheader" scope="col">Outcome</th></tr></thead><tbody role="rowgroup" data-audit-events></tbody></table></div>';
   const form = root.querySelector('form'),
     rows = root.querySelector('[data-audit-events]'),
     pages = root.querySelector('nav'),
@@ -33,10 +33,10 @@ export function mountAuditHistory(root, {request, notify}) {
         events
           .map(
             (event) =>
-              `<tr><td>${esc(formatDate(event.at))}</td><td>${esc(event.actor)}</td><td>${esc(event.action)}${event.operationId ? `<small>Operation ${esc(event.operationId)}</small>` : ''}</td><td>${esc(event.target || event.scope)}${event.accessChange ? `<details><summary>Access change</summary><pre>${esc(JSON.stringify(event.accessChange, null, 2))}</pre></details>` : ''}</td><td>${esc(event.outcome)}${event.status ? ' · HTTP ' + esc(event.status) : ''}</td></tr>`,
+              `<tr role="row"><td role="cell" data-label="When">${esc(formatDate(event.at))}</td><td role="cell" data-label="Who">${esc(event.actor)}</td><td role="cell" data-label="Action">${esc(event.action)}${event.operationId ? `<small>Operation ${esc(event.operationId)}</small>` : ''}</td><td role="cell" data-label="Target">${esc(event.target || event.scope)}${event.accessChange ? `<details><summary>Access change</summary><pre>${esc(JSON.stringify(event.accessChange, null, 2))}</pre></details>` : ''}</td><td role="cell" data-label="Outcome">${esc(event.outcome)}${event.status ? ' · HTTP ' + esc(event.status) : ''}</td></tr>`,
           )
           .join('') ||
-        '<tr><td colspan="5">No matching recorded events.</td></tr>';
+        '<tr role="row"><td role="cell" colspan="5">No matching recorded events.</td></tr>';
       applied = filters;
       cursors = trail;
       nextBefore = result.nextBefore;

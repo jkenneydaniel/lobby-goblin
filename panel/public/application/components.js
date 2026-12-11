@@ -74,7 +74,21 @@ export function createApplicationComponents({
       fragment.querySelector('[data-label]').textContent = field.label;
       const output = fragment.querySelector('[data-value]');
       if (field.id) output.id = field.id;
-      output.textContent = display(read(value, field.key), field.format);
+      const metric = read(value, field.key);
+      // Keep the exact UTC timestamp available alongside the local display.
+      if (
+        !field.format &&
+        field.key.endsWith('At') &&
+        typeof metric === 'string' &&
+        Number.isFinite(Date.parse(metric)) &&
+        new Date(metric).toISOString() === metric
+      ) {
+        output.title = metric;
+        output.textContent = new Date(metric).toLocaleString(undefined, {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        });
+      } else output.textContent = display(metric, field.format);
       container.append(fragment);
     }
   }

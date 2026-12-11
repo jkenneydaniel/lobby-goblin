@@ -40,7 +40,7 @@ const navigation = [
     id: 'operations',
     label: 'Operations',
     icon: 'clock',
-    ownerOnly: true,
+    adminOnly: true,
     group: 'Administration',
   },
   {
@@ -81,6 +81,18 @@ const sessionController = createSessionController({
   onChange(value) {
     if (!value || session?.username !== value.username) {
       $('#server-fleet-count').textContent = '';
+      $('#new-server').disabled = $('#library-create').disabled = true;
+      for (const id of [
+        'servers',
+        'snapshots',
+        'accounts',
+        'operation-history',
+        'storage-view',
+        'updates-view',
+        'jobs',
+      ])
+        $('#' + id).replaceChildren();
+      $('.operations').hidden = true;
       model.reset();
       screenRouter.reset();
       creation.cancel();
@@ -112,10 +124,11 @@ const model = createFleetModel({
     $('#server-fleet-count').textContent = value.assigned
       ? `${servers} assigned ${servers === 1 ? 'server' : 'servers'}`
       : `${servers} ${servers === 1 ? 'server' : 'servers'}${hosts ? ` across ${hosts} ${hosts === 1 ? 'host' : 'hosts'}` : ''}`;
-    $('#new-server').disabled = !value.hosts.some(
-      (host) =>
-        host.connected && host.aligned !== false && !model.busy(host.id),
-    );
+    $('#new-server').disabled = $('#library-create').disabled =
+      !value.hosts.some(
+        (host) =>
+          host.connected && host.aligned !== false && !model.busy(host.id),
+      );
     shell.status({
       ready: value.assigned || value.hosts.some((host) => host.connected),
     });
@@ -150,18 +163,20 @@ const model = createFleetModel({
       },
       {admin: session?.role === 'admin'},
     );
-    $('#jobs').innerHTML =
-      value.jobs
-        .slice()
-        .sort((a, b) => String(b.started).localeCompare(String(a.started)))
-        .slice(0, 12)
-        .map(
-          (job) =>
-            `<div class="job"><div><strong>${esc(job.hostName)} · ${esc(job.action)}</strong><small>${esc(job.message)}</small></div><span>${esc(job.state)}</span></div>`,
-        )
-        .join('') ||
-      '<p class="hint">Creation and snapshot progress will appear here.</p>';
-    void screenRouter.refresh({reason: 'model'});
+    $('.operations').hidden = !value.jobs.length;
+    $('#jobs').innerHTML = value.jobs
+      .slice()
+      .sort((a, b) => String(b.started).localeCompare(String(a.started)))
+      .slice(0, 12)
+      .map(
+        (job) =>
+          `<div class="job"><div><strong>${esc(job.hostName)} · ${esc(job.action)}</strong><small>${esc(job.message)}</small></div><span>${esc(job.state)}</span></div>`,
+      )
+      .join('');
+    // Only inventory screens need the intermediate host and status samples.
+    // Other screens own their initial read and explicit or scheduled reload.
+    if (['servers', 'hosts', 'host', 'library'].includes(screenRouter.current))
+      void screenRouter.refresh({reason: 'model'});
   },
 });
 const creation = createServerDialog({
@@ -199,9 +214,9 @@ const screenRouter = createScreenRouter({
         servers: 'servers',
         library: 'snapshots',
         storage: 'storage-view',
-        access: 'access-view',
+        access: 'accounts',
         host: 'host-view',
-        operations: 'operations-view',
+        operations: 'operation-history',
         updates: 'updates-view',
         hosts: 'hosts-view',
         welcome: 'onboarding',
@@ -239,24 +254,13 @@ function selectView(destination) {
     ['host', 'servers'].includes(next) && /^[a-f0-9]{32}$/.test(host || '')
       ? host
       : '';
-  $('.fleet-servers-heading > div').hidden = next !== 'servers';
-  $('.fleet-servers-heading').hidden = [
-    'access',
-    'operations',
-    'updates',
-    'storage',
-    'hosts',
-  ].includes(next);
-  $('#dashboard > .operations').hidden =
-    ['servers', 'access', 'operations', 'updates', 'storage'].includes(next) ||
-    session?.role === 'member';
+  document.title =
+    'Lobby Goblin · ' + navigation.find((item) => item.id === next).label;
+  if (screenRouter.current !== next) window.scrollTo(0, 0);
   shell.active(next);
   history.replaceState(null, '', '/#' + next + (route ? '?host=' + route : ''));
   for (const item of navigation) {
     document.getElementById(item.id + '-view').hidden = item.id !== next;
-    document
-      .getElementById('show-' + item.id)
-      .setAttribute('aria-current', item.id === next ? 'page' : 'false');
   }
   return screenRouter.open(next, {route});
 }
@@ -274,10 +278,8 @@ async function load() {
   if (needsWelcome()) return screenRouter.open('welcome');
   return selectView(location.hash.slice(1) || 'servers');
 }
-for (const item of navigation)
-  $('#show-' + item.id).onclick = () => selectView(item.id);
 addEventListener('hashchange', () => {
-  if (session) void selectView(location.hash.slice(1));
+  if (session && !needsWelcome()) void selectView(location.hash.slice(1));
 });
 const auth = createFleetAuth({
   sessionController,

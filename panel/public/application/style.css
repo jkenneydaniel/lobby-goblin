@@ -33,7 +33,7 @@
 }
 .application-metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   gap: 1rem;
   margin: 1rem 0;
 }
@@ -42,9 +42,54 @@
   display: block;
   overflow-wrap: anywhere;
 }
-.application-metrics strong {
-  font-size: 1.4rem;
+.application-metrics span {
+  color: var(--product-muted);
+  font-size: 0.91rem;
 }
+.application-metrics strong {
+  text-wrap: balance;
+  margin-top: 4px;
+  font-size: 1.18rem;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.application-main .application-heading > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#server-name {
+  margin-bottom: 4px;
+  font-size: 1.35rem;
+}
+#game-address {
+  color: var(--product-muted);
+  margin: 0;
+  user-select: all;
+}
+.application-main .application-actions button {
+  margin: 0;
+}
+.application-main .application-actions [data-action='start']:enabled,
+.application-main .application-actions [data-action='save']:enabled {
+  color: var(--product-bg);
+  font-weight: 700;
+  background: var(--product-accent);
+}
+@media (max-width: 600px) {
+  .application-actions {
+    width: 100%;
+  }
+  .application-actions button {
+    flex: 1 1 42%;
+  }
+  .application-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .application-metrics strong {
+    font-size: 1.04rem;
+  }
+}
+
 .application-operation {
   display: flex;
   justify-content: space-between;
@@ -92,6 +137,7 @@
 }
 body {
   margin: 0;
+  background: var(--product-bg);
 }
 body[data-product-shell] #shell {
   display: block;
@@ -145,7 +191,11 @@ textarea {
   border-bottom: 1px solid var(--product-line);
 }
 .application-main h1 {
-  font-size: 1.8rem;
+  margin: 0;
+  font-size: clamp(2rem, 4vw, 3.15rem);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.045em;
 }
 .application-main h2 {
   font-size: 1.2rem;

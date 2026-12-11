@@ -1,3 +1,4 @@
+import {openFleetMenu, closeFleetMenu, followPanelLink} from './fleet-navigation.js';
 import {test as base, expect} from '@playwright/test';
 import {origins, scope} from './playwright.config.js';
 
@@ -14,7 +15,9 @@ async function login(page, game) {
   await page.getByLabel('Username', {exact: true}).fill(game === 'rust' ? 'admin' : 'Owner');
   await page.getByLabel('Password', {exact: true}).fill(game === 'rust' ? 'rust-preview-password' : 'application-preview-password');
   await page.getByRole('button', {name: 'Sign in', exact: true}).click();
+  await openFleetMenu(page);
   await expect(nav(page)).toBeVisible();
+  await closeFleetMenu(page);
 }
 async function editable(page) {
   await page.route('**/api/status', async route => {
@@ -43,14 +46,14 @@ for (const field of ['Player limit', 'Autosave interval (seconds)']) {
   test('Rust preserves blank ' + field + ' through navigation, rejection and explicit reload', async ({page}) => {
     const saved = await editable(page), writes = await rejectSaves(page);
     await login(page, 'rust');
-    await nav(page).getByRole('link', {name: 'Settings', exact: true}).click();
+    await followPanelLink(page, 'Settings');
     const player = page.getByRole('spinbutton', {name: 'Player limit', exact: true});
     const autosave = page.getByRole('spinbutton', {name: 'Autosave interval (seconds)', exact: true});
     const input = page.getByRole('spinbutton', {name: field, exact: true});
     await expect(player).toBeEnabled();
     await player.fill('64'); await autosave.fill('900'); await input.fill('');
-    await nav(page).getByRole('link', {name: 'Overview', exact: true}).click();
-    await nav(page).getByRole('link', {name: 'Settings', exact: true}).click();
+    await followPanelLink(page, 'Overview');
+    await followPanelLink(page, 'Settings');
     await expect(input).toHaveValue('');
     expect(writes).toEqual([]);
     await input.fill(field === 'Player limit' ? '64' : '900');
@@ -58,8 +61,8 @@ for (const field of ['Player limit', 'Autosave interval (seconds)']) {
     await expect(page.getByText('Synthetic settings rejection', {exact: true})).toBeVisible();
     expect(writes).toHaveLength(1);
     expect(writes[0]).toMatchObject({action: 'save-settings', params: {values: {'server.maxplayers': 64, 'server.saveinterval': 900}, revision: expect.any(String)}});
-    await nav(page).getByRole('link', {name: 'Overview', exact: true}).click();
-    await nav(page).getByRole('link', {name: 'Settings', exact: true}).click();
+    await followPanelLink(page, 'Overview');
+    await followPanelLink(page, 'Settings');
     await expect(player).toHaveValue('64'); await expect(autosave).toHaveValue('900');
     const reload = page.getByRole('button', {name: 'Reload saved configuration', exact: true});
     await reload.click();
@@ -85,8 +88,8 @@ test('shared numeric drafts preserve zero and required blank validation with num
   });
   await editable(page); const writes = await rejectSaves(page);
   await login(page, 'application');
-  const open = () => nav(page).getByRole('link', {name: 'Configuration', exact: true}).click();
-  const leave = () => nav(page).getByRole('link', {name: 'Services', exact: true}).click();
+  const open = () => followPanelLink(page, 'Configuration');
+  const leave = () => followPanelLink(page, 'Services');
   await open();
   const input = page.getByRole('spinbutton', {name: 'Queue concurrency', exact: true});
   await expect(input).toBeEnabled(); await input.fill('0');

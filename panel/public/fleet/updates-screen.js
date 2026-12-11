@@ -1,3 +1,5 @@
+import {icon} from '../icons.js';
+import {serverKey} from './host-paths.js';
 import {escapeHTML as esc, formatDate} from '../shared/view.js';
 import {version, compareVersions, reportedVersion} from '../shared/versions.js';
 import {mountVersionPicker} from '../shared/version-picker.js';
@@ -14,6 +16,7 @@ export function createUpdatesScreen({model, notice}) {
     selected = '',
     catalogue = null,
     problem = '',
+    catalogueError = '',
     checking = false,
     loading = false,
     generation = 0,
@@ -25,11 +28,10 @@ export function createUpdatesScreen({model, notice}) {
     managementTimer,
     managementGeneration = 0;
   const server = () =>
-    model.snapshot.servers.find(
-      (item) => item.hostId + ':' + item.id === selected,
-    );
+    model.snapshot.servers.find((item) => serverKey(item) === selected);
   function paint(ctx) {
     if (!ctx.isCurrent()) return;
+    const focusedServer = document.activeElement?.dataset?.updateServer;
     releasePicker?.dispose();
     releasePicker = null;
     for (const element of ctx.root.querySelectorAll(
@@ -39,7 +41,7 @@ export function createUpdatesScreen({model, notice}) {
       else expanded.delete(element.dataset.updateDisclosure);
     }
     ctx.render(
-      `<div class="heading updates-heading"><h1>Updates</h1><button data-check-updates ${checking || settings?.enabled === false ? 'disabled' : ''}>${checking ? 'Checking…' : 'Check for updates'}</button></div>${problem ? `<p class="error" role="alert">${esc(problem)}</p>` : ''}<section class="card updates-card" aria-label="Lobby Goblin updates">${managementView()}${settingsView()}${disclosure('help', 'Update help', '<p>Recovery details and copies are saved on the host automatically. If an update is interrupted, return here for its recovery actions. You don’t need to write down an update ID.</p><p>Before activation, a failed update can restore the previous management version and its saved metadata. After activation, recovery finishes the new version so it cannot overwrite newer data. If the panel stays unavailable, use the host recovery guide.</p>' + guide('Open host recovery guide'))}</section><section class="card updates-card" aria-label="Game updates"><h2>Game servers</h2><label>Server<select data-update-server><option value="">Choose a server</option>${model.snapshot.servers.map((value) => `<option value="${esc(value.hostId + ':' + value.id)}" ${selected === value.hostId + ':' + value.id ? 'selected' : ''}>${esc(value.name)} · ${esc(value.hostName)}</option>`).join('')}</select></label>${loading ? '<p role="status">Checking game releases…</p>' : ''}<div data-application-releases>${applicationView(server(), catalogue)}</div></section>`,
+      `<div class="heading fleet-heading updates-heading"><h1>Updates</h1>${settings?.enabled === false ? (settings.editable ? '<button class="primary" data-open-update-settings>Configure release checks</button>' : '') : `<button class="${release?.available ? 'quiet' : 'primary'}" data-check-updates ${checking || saving ? 'disabled' : ''}>${checking ? 'Checking…' : 'Check for updates'}</button>`}</div>${problem ? `<p class="error" role="alert">${esc(problem)}</p>` : ''}<section class="updates-panel" aria-label="Lobby Goblin updates">${managementView()}<div class="updates-options">${settingsView()}${disclosure('help', 'Update help', '<p>Recovery details and copies are saved on the host automatically. If an update is interrupted, return here for its recovery actions. You don’t need to write down an update ID.</p><p>Before activation, a failed update can restore the previous management version and its saved metadata. After activation, recovery finishes the new version so it cannot overwrite newer data. If the panel stays unavailable, use the host recovery guide.</p>' + guide('Open host recovery guide'))}</div></section><section class="game-updates" aria-label="Game updates"><h2>Game servers</h2>${gameRows()}</section>`,
     );
     for (const element of ctx.root.querySelectorAll('[data-update-disclosure]'))
       ctx.on(element, 'toggle', () => {
@@ -59,17 +61,19 @@ export function createUpdatesScreen({model, notice}) {
           element.querySelector('input')?.focus();
         }
       });
-    ctx.on(ctx.root.querySelector('[data-check-updates]'), 'click', () =>
-      check(ctx, true),
-    );
-    ctx.on(
-      ctx.root.querySelector('[data-update-server]'),
-      'change',
-      async (event) => {
-        selected = event.target.value;
+    const checkButton = ctx.root.querySelector('[data-check-updates]');
+    if (checkButton) ctx.on(checkButton, 'click', () => check(ctx, true));
+    for (const button of ctx.root.querySelectorAll('[data-update-server]')) {
+      if (focusedServer === button.dataset.updateServer)
+        button.focus({preventScroll: true});
+      ctx.on(button, 'click', async () => {
+        selected =
+          selected === button.dataset.updateServer
+            ? ''
+            : button.dataset.updateServer;
         await loadApplication(ctx);
-      },
-    );
+      });
+    }
     const hostPicker = ctx.root.querySelector('[data-management-host]');
     if (hostPicker)
       ctx.on(hostPicker, 'change', async (event) => {
@@ -77,6 +81,7 @@ export function createUpdatesScreen({model, notice}) {
         management = null;
         managementError = '';
         managementActionError = null;
+        paint(ctx);
         await loadManagement(ctx);
       });
     for (const button of ctx.root.querySelectorAll('[data-management-action]'))
@@ -169,7 +174,7 @@ export function createUpdatesScreen({model, notice}) {
     return disclosure(
       'settings',
       'Update settings',
-      `${settings.editable ? `<form data-release-settings><label class="check"><input type="checkbox" name="enabled" ${draft.enabled ? 'checked' : ''} ${saving ? 'disabled' : ''}> Check for updates automatically</label><label>Release channel<select name="channel" ${saving ? 'disabled' : ''}><option value="stable" ${draft.channel === 'stable' ? 'selected' : ''}>Stable releases</option><option value="preview" ${draft.channel === 'preview' ? 'selected' : ''}>Preview and stable releases</option></select></label><p class="hint">Automatic checks run every six hours.</p><button type="submit" ${saving ? 'disabled' : ''}>${saving ? 'Saving…' : 'Save settings'}</button></form>` : '<p>Release checks are configured by the host administrator.</p>'}<p class="hint">Last checked: ${esc(formatDate(release?.checkedAt))}</p>`,
+      `${settings.editable ? `<form data-release-settings><label class="check"><input type="checkbox" name="enabled" ${draft.enabled ? 'checked' : ''} ${saving ? 'disabled' : ''}> Check for updates automatically</label><label>Release channel<select name="channel" ${saving ? 'disabled' : ''}><option value="stable" ${draft.channel === 'stable' ? 'selected' : ''}>Stable releases</option><option value="preview" ${draft.channel === 'preview' ? 'selected' : ''}>Preview and stable releases</option></select></label><p class="hint">Automatic checks run every six hours.</p><button type="submit" ${saving ? 'disabled' : ''}>${saving ? 'Saving…' : 'Save settings'}</button></form>` : '<p>Release checks are configured by the host administrator.</p>'}`,
     );
   }
   function managementView() {
@@ -243,7 +248,7 @@ export function createUpdatesScreen({model, notice}) {
         'The release could not be reviewed. Try again or open Update help.';
     if (['attention', 'failed'].includes(update?.state) && update.diagnostic)
       explanation = update.diagnostic.message + ' ' + update.diagnostic.action;
-    return `<div class="management-update"><div class="updates-summary"><div><h2>Lobby Goblin</h2><p class="updates-version">${current ? `Installed ${esc(current)}` : 'Reading installed version…'}${available && (!update || terminal) ? ` <span>→ ${esc(target)}</span>` : update?.version && !['complete', 'rolled-back'].includes(update.state) ? ` <span>→ ${esc(update.version)}</span>` : ''}</p></div><p class="status ${busy || available || ['attention', 'failed'].includes(update?.state) ? 'attention' : ''}" role="status">${esc(title)}</p></div>${model.snapshot.hosts.length > 1 ? `<label class="updates-host">Host<select data-management-host ${managementBusy ? 'disabled' : ''}>${model.snapshot.hosts.map((value) => `<option value="${esc(value.id)}" ${selectedHost()?.id === value.id ? 'selected' : ''}>${esc(value.name)}</option>`).join('')}</select></label>` : ''}${managementError ? `<p class="error" role="alert">${esc(managementError)}</p>${!management ? '<button data-retry-management>Retry update controls</button>' : ''}` : ''}${release?.error ? `<p class="error" role="alert">${esc(release.error)}</p>` : ''}${explanation ? `<p>${esc(explanation)}</p>` : ''}${update?.state === 'running' ? maintenanceView({updating: true}) : ''}${update?.state === 'attention' ? '<p class="hint">Your recovery details are saved on the host. You don’t need to write down an update ID.</p>' : ''}${update?.actions?.includes('inspect') ? guide('Open host recovery guide') : ''}<div class="actions updates-actions">${(
+    return `<div class="management-update"><div class="updates-summary"><div><h2>Lobby Goblin</h2><p class="updates-version">${current ? `Installed ${esc(current)}` : 'Reading installed version…'}${available && (!update || terminal) ? ` <span>→ ${esc(target)}</span>` : update?.version && !['complete', 'rolled-back'].includes(update.state) ? ` <span>→ ${esc(update.version)}</span>` : ''}</p></div><p class="status ${settings?.enabled === false || busy || available || ['attention', 'failed'].includes(update?.state) ? 'attention' : ''}" role="status">${esc(title)}</p></div>${settings?.enabled && release?.checkedAt ? `<p class="update-checked">${settings.channel === 'preview' ? 'Preview and stable releases' : 'Stable releases'} · Checked ${esc(formatDate(release.checkedAt))}</p>` : ''}${model.snapshot.hosts.length > 1 ? `<label class="updates-host">Host<select data-management-host ${managementBusy ? 'disabled' : ''}>${model.snapshot.hosts.map((value) => `<option value="${esc(value.id)}" ${selectedHost()?.id === value.id ? 'selected' : ''}>${esc(value.name)}</option>`).join('')}</select></label>` : ''}${managementError ? `<p class="error" role="alert">${esc(managementError)}</p>${!management ? '<button data-retry-management>Retry update controls</button>' : ''}` : ''}${release?.error ? `<p class="error" role="alert">${esc(release.error)}</p>` : ''}${explanation ? `<p>${esc(explanation)}</p>` : ''}${update?.state === 'running' ? maintenanceView({updating: true}) : ''}${update?.state === 'attention' ? '<p class="hint">Your recovery details are saved on the host. You don’t need to write down an update ID.</p>' : ''}${update?.actions?.includes('inspect') ? guide('Open host recovery guide') : ''}<div class="actions updates-actions">${(
       update?.actions || []
     )
       .filter((action) => label[action])
@@ -253,7 +258,7 @@ export function createUpdatesScreen({model, notice}) {
       )
       .join(
         '',
-      )}${canReview ? `<button class="primary" data-management-action="plan">Review update</button>` : ''}${release?.latest ? `<a href="${esc(release.latest.url)}" target="_blank" rel="noopener noreferrer">Release notes</a>` : ''}${settings?.editable && !settings.enabled ? '<button class="quiet" data-open-update-settings>Configure release checks</button>' : ''}</div>${management?.supported === false ? `<p class="updates-setup">This host needs a one-time setup before panel updates can be installed. ${guide('Set up panel updates')}</p>` : !management && !managementError ? '<p class="hint">Checking update controls…</p>' : ''}${canReview ? '<p class="hint">Panel updates keep your game servers running.</p>' : ''}${update?.id ? disclosure('update', terminal ? 'Last update details' : 'Update details', `<dl class="updates-details"><div><dt>Update reference</dt><dd><code>${esc(update.id)}</code></dd></div>${update.phase ? `<div><dt>Stage</dt><dd>${esc(update.phase)}</dd></div>` : ''}${update.services ? `<div><dt>Scope</dt><dd>${update.services.management} panel services · ${update.services.applications} game containers preserved</dd></div>` : ''}${update.state === 'reviewed' ? `<div><dt>Review expires</dt><dd>${esc(formatDate(update.expires))}</dd></div>` : ''}${update.image ? `<div><dt>Verified runtime image</dt><dd><code>${esc(update.image)}</code></dd></div>` : ''}</dl>${update.message ? `<p>${esc(update.message)}</p>` : ''}`) : ''}</div>`;
+      )}${canReview ? `<button class="primary" data-management-action="plan">Review update</button>` : ''}${release?.latest ? `<a href="${esc(release.latest.url)}" target="_blank" rel="noopener noreferrer">Release notes</a>` : ''}</div>${management?.supported === false ? `<p class="updates-setup">This host needs a one-time setup before panel updates can be installed. ${guide('Set up panel updates')}</p>` : !management && !managementError ? '<p class="hint">Checking update controls…</p>' : ''}${canReview ? '<p class="hint">Panel updates keep your game servers running.</p>' : ''}${update?.id ? disclosure('update', terminal ? 'Last update details' : 'Update details', `<dl class="updates-details"><div><dt>Update reference</dt><dd><code>${esc(update.id)}</code></dd></div>${update.phase ? `<div><dt>Stage</dt><dd>${esc(update.phase)}</dd></div>` : ''}${update.services ? `<div><dt>Scope</dt><dd>${update.services.management} panel services · ${update.services.applications} game containers preserved</dd></div>` : ''}${update.state === 'reviewed' ? `<div><dt>Review expires</dt><dd>${esc(formatDate(update.expires))}</dd></div>` : ''}${update.image ? `<div><dt>Verified runtime image</dt><dd><code>${esc(update.image)}</code></dd></div>` : ''}</dl>${update.message ? `<p>${esc(update.message)}</p>` : ''}`) : ''}</div>`;
   }
   function pollManagement(ctx) {
     clearTimeout(managementTimer);
@@ -341,16 +346,47 @@ export function createUpdatesScreen({model, notice}) {
       await loadManagement(ctx);
     }
   }
+  function gameRows() {
+    const {servers, hosts, live} = model.snapshot;
+    const games = servers.filter(
+      (item) =>
+        item.state !== 'removed' && item.applicationKind !== 'application',
+    );
+    if (!games.length)
+      return `<p>${hosts.some((host) => !host.connected) ? 'Some hosts are unavailable. Reconnect them to see their servers.' : 'No game servers to update.'}</p>`;
+    return (
+      '<div class="update-list">' +
+      games
+        .map((item) => {
+          const key = serverKey(item),
+            open = key === selected;
+          const offline =
+            item.unavailable ||
+            !hosts.find((h) => h.id === item.hostId)?.connected;
+          const version = live.get(key)?.version;
+          const supported = ['factorio', 'rust'].includes(item.game);
+          const controls = offline
+            ? 'Host unavailable'
+            : !supported
+              ? 'No release catalogue'
+              : `<button class="quiet" data-update-server="${esc(key)}" aria-expanded="${open}" aria-label="Releases for ${esc(item.name)} on ${esc(item.hostName)}">${open ? 'Hide releases' : 'Releases'} ${icon('chevron-down')}</button>
+       <a class="button" href="${esc(item.manageUrl)}#${item.game === 'rust' ? 'software' : 'settings/updates'}">Manage updates ${icon('arrow-up-right')}</a>`;
+          return `<div class="update-entry">
+        <div class="update-row"><span class="server-game-icon ${item.game === 'rust' ? 'shield-check' : 'grid-dots'}">${icon(item.game === 'rust' ? 'shield-check' : item.game === 'factorio' ? 'grid-dots' : 'server')}</span>
+        <div><strong>${esc(item.name)}</strong><small>${esc(item.applicationName || item.game)} · ${esc(item.hostName)}</small></div>
+        <span class="game-version">${offline ? '' : version ? 'Installed ' + esc(version) : 'Version unavailable'}</span>
+        <div class="game-controls">${controls}</div></div>
+        ${open && supported && !offline ? `<div data-application-releases>${loading ? '<p role="status">Checking game releases…</p>' : catalogueError ? `<p class="error" role="alert">${esc(catalogueError)}</p>` : applicationView(item, catalogue)}</div>` : ''}
+        </div>`;
+        })
+        .join('') +
+      '</div>'
+    );
+  }
   function applicationView(item, data) {
-    if (!item) return '';
-    if (!['factorio', 'rust'].includes(item.game))
-      return '<p>This application has no published release catalogue.</p>';
     if (!data) return '';
-    const status = model.snapshot.live.get(item.hostId + ':' + item.id);
-    const current = status?.version || 'Not reported by the server';
-    const controls = `<a class="button" href="${esc(item.manageUrl)}#settings/updates">Manage game updates</a>`;
-    if (data.stale) return `<p role="status">${esc(data.error)}</p>${controls}`;
-    const introduction = `<div class="updates-game-version"><p>Installed <strong>${esc(current)}</strong></p>${controls}</div>`;
+    if (data.stale) return `<p role="status">${esc(data.error)}</p>`;
+    const status = model.snapshot.live.get(serverKey(item));
     const metadata = disclosure(
       'application-details-' + item.hostId + ':' + item.id,
       'Version details',
@@ -358,12 +394,7 @@ export function createUpdatesScreen({model, notice}) {
     );
     if (item.game === 'rust')
       return (
-        introduction +
-        disclosure(
-          'application-releases',
-          'Release news',
-          `<p>Review and install server builds in the server’s update controls.</p>${data.news.map((news) => `<article><h3><a href="${esc(news.url)}" target="_blank" rel="noopener noreferrer">${esc(news.title)}</a></h3><p class="hint">${esc(formatDate(news.published))}</p><p>${esc(news.text)}</p></article>`).join('')}`,
-        ) +
+        `<p>Review server builds in Software.</p>${data.news.map((news) => `<article><h3><a href="${esc(news.url)}" target="_blank" rel="noopener noreferrer">${esc(news.title)}</a></h3><p class="hint">${esc(formatDate(news.published))}</p><p>${esc(news.text)}</p></article>`).join('')}` +
         metadata
       );
     const runtimeSoftware = data.software?.mode === 'runtime';
@@ -374,12 +405,7 @@ export function createUpdatesScreen({model, notice}) {
       )
       .join('');
     return (
-      introduction +
-      disclosure(
-        'application-releases',
-        'Browse releases',
-        `<p>Latest stable: <strong>${esc(data.stable)}</strong>${data.experimental ? ' · Experimental: ' + esc(data.experimental) : ''}</p><label>${runtimeSoftware ? 'Available software version' : 'Published server version'}<select data-release-choice ${data.choices.length ? '' : 'disabled'}>${choices || '<option>No verified versions available</option>'}</select></label>${data.imageError ? `<p>${esc(data.imageError)}</p>` : ''}<a data-version-notes href="${esc(data.choices[0]?.notesUrl || data.notesUrl)}" target="_blank" rel="noopener noreferrer">Version changes</a><p class="hint">${runtimeSoftware ? 'Review and install a software version in the server’s update controls.' : 'This catalogue is read-only. Only verified compatible server images are listed.'}</p>`,
-      ) +
+      `<p>Latest stable: <strong>${esc(data.stable)}</strong>${data.experimental ? ' · Experimental: ' + esc(data.experimental) : ''}</p><label>${runtimeSoftware ? 'Available software version' : 'Published server version'}<select data-release-choice ${data.choices.length ? '' : 'disabled'}>${choices || '<option>No verified versions available</option>'}</select></label>${data.imageError ? `<p>${esc(data.imageError)}</p>` : ''}<a data-version-notes href="${esc(data.choices[0]?.notesUrl || data.notesUrl)}" target="_blank" rel="noopener noreferrer">Version changes</a><p class="hint">${runtimeSoftware ? 'Review and install a software version in the server’s update controls.' : 'This catalogue is read-only. Only verified compatible server images are listed.'}</p>` +
       metadata
     );
   }
@@ -387,13 +413,10 @@ export function createUpdatesScreen({model, notice}) {
     const item = server(),
       version = ++generation;
     catalogue = null;
-    loading = !!item;
+    catalogueError = '';
+    loading = !!item && ['factorio', 'rust'].includes(item.game);
     paint(ctx);
-    if (!item || !['factorio', 'rust'].includes(item.game)) {
-      loading = false;
-      paint(ctx);
-      return;
-    }
+    if (!loading) return;
     try {
       const value = await ctx.request(
         model.route(
@@ -403,7 +426,8 @@ export function createUpdatesScreen({model, notice}) {
       );
       if (version === generation && ctx.isCurrent()) catalogue = value;
     } catch (error) {
-      if (ctx.isCurrent()) problem = error.message;
+      if (version === generation && ctx.isCurrent())
+        catalogueError = error.message;
     } finally {
       if (version === generation) {
         loading = false;
@@ -449,6 +473,9 @@ export function createUpdatesScreen({model, notice}) {
     dispose() {
       releasePicker?.dispose();
       generation++;
+      selected = '';
+      catalogue = null;
+      loading = false;
       managementGeneration++;
       clearTimeout(managementTimer);
     },

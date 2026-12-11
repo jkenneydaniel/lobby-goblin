@@ -1,3 +1,4 @@
+import {openFleetMenu, followPanelLink} from './fleet-navigation.js';
 import {test as base, expect} from '@playwright/test';
 import {origins, scope} from './playwright.config.js';
 import {trackPageRoutes} from './route-drain.js';
@@ -190,7 +191,7 @@ async function fixture(
       await expect(page.locator('.product-shell')).toBeVisible();
       return state;
     }
-    await nav(page).getByRole('link', {name: 'Backups', exact: true}).click();
+    await followPanelLink(page, 'Backups');
   }
   const total = 4 + extra.length;
   await expect(count(page)).toHaveText(`${total} matching of ${total} loaded archives.`);
@@ -417,10 +418,8 @@ for (const [game, role] of [['factorio', 'delegated']])
       ).toHaveCount(0);
       expect(requests).toEqual([]);
       expect(state.submitted).toEqual([]);
-      await nav(page)
-        .getByRole('link', {name: 'Overview', exact: true})
-        .click();
-      await nav(page).getByRole('link', {name: 'Backups', exact: true}).click();
+      await followPanelLink(page, 'Overview');
+      await followPanelLink(page, 'Backups');
       await expect(query(page)).toHaveValue('');
       await expect(show(page)).toHaveValue('all');
       await expect(count(page)).toHaveText('4 matching of 4 loaded archives.');
@@ -681,6 +680,7 @@ test('Rust Viewer keeps its existing restricted navigation and receives no archi
   page,
 }) => {
   const state = await fixture(page, 'rust', 'viewer');
+  await openFleetMenu(page);
   await expect(
     nav(page).getByRole('link', {name: 'Backups', exact: true}),
   ).toBeHidden();

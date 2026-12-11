@@ -187,3 +187,21 @@ test('a cancelled clone catalogue cannot restore snapshot context in a later dia
     expect(state.created).toEqual([]);
   } finally {releaseOld(); releaseCurrent();}
 });
+
+test('incompatible snapshot cannot silently create a blank world', async ({page}) => {
+  const state = await snapshots(page);
+  await login(page);
+  await followPanelLink(page, 'Snapshot library');
+  await page.getByRole('searchbox', {name: 'Find snapshots'}).fill('Incompatible image');
+  await page.getByRole('button', {name: 'Create server on this host'}).click();
+  await expect(page.locator('#creation-error')).toContainText('incompatible');
+  await expect(page.locator('#create-submit')).toBeDisabled();
+  await expect(form(page).locator('[name=snapshotId]')).toBeDisabled();
+  await form(page).locator('[name=name]').fill('Never create this');
+  await form(page).locator('[name=name]').press('Enter');
+  await page.getByRole('button', {name: 'Close', exact: true}).click();
+  await page.getByRole('button', {name: 'Create server', exact: true}).click();
+  await expect(page.locator('#create-submit')).toBeEnabled();
+  await expect(form(page).locator('[name=snapshotId]')).toHaveValue('');
+  expect(state.created).toEqual([]);
+});
