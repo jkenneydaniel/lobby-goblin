@@ -16,7 +16,11 @@ const test = base.extend({page: async ({page}, use) => {
     globalThis.inventoryCaptures = [];
     globalThis.inventoryRevocations = [];
     URL.createObjectURL = blob => {const url = create(blob); blobs.set(url,blob); return url;};
-    URL.revokeObjectURL = url => {globalThis.inventoryRevocations.push(url); revoke(url);};
+    URL.revokeObjectURL = url => {
+      // The shared navigation also creates and revokes a URL for its logo.
+      if (blobs.get(url)?.type === 'application/json') globalThis.inventoryRevocations.push(url);
+      revoke(url);
+    };
     const click = globalThis.HTMLAnchorElement.prototype.click;
     globalThis.HTMLAnchorElement.prototype.click = function () {
       if (this.download === 'lobby-goblin-installed-mod-inventory.json') {
@@ -100,7 +104,10 @@ for (const game of ['factorio','rust']) test(`${game} installed inventory is a l
   await expect(download(page)).toBeEnabled();
   await expect(page.locator('.ml-item')).toHaveCount(0);
   await download(page).click();
-  expect(JSON.parse((await capture(page,1)).text)).toEqual(expected(game,false));
+  const emptyResult = await capture(page,1);
+  expect(JSON.parse(emptyResult.text)).toEqual(expected(game,false));
+  await page.clock.fastForward(1100);
+  expect(await page.evaluate(()=>globalThis.inventoryRevocations)).toEqual([result.url,emptyResult.url]);
 });
 
 test('mount request ownership fences out-of-order, disposal and equal IDs across contexts',async ({page})=>{
