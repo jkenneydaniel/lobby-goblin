@@ -7,9 +7,9 @@ import {helperWorkspace,readScopedFile,readScopedJSON,removeHelperWorkspace,remo
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import {rcon as query,gameContainerRoute as containerRoute} from './transport.js';
+import {rcon as query,statusCommands,gameContainerRoute as containerRoute} from './transport.js';
 import {listFiles} from '../../core/files.js';
-import {StatusMetadata} from './status-metadata.js';
+import {StatusCache} from './status-metadata.js';
 import {assert,HttpError,sleep,stamp,readJSON,writeJSON,json,readBody,requestJSON,safeName,existingFile,inside,redact} from '../../common.js';
 import {zipEntries} from '../../core/archive.js';
 import {validateWorld} from './world-archive.js';
@@ -54,8 +54,8 @@ const livePlayers=new LivePlayers({config:await readJSON(livePlayersFile,{enable
   const world=await activeSave(),value=await rcon('/seed'),seed=Number(value.match(/\d+/)?.[0]);assert(Number.isFinite(seed),'Factorio seed is unavailable.');return {running:true,world,seed};
 }});
 async function logText(){try{return await fs.readFile(logFile,'utf8');}catch{return '';}}
-async function activeSave(){
-  const log=await logText();const matches=[...log.matchAll(/Loading map \/factorio\/saves\/([^\r\n]+?\.zip):/g)];
+async function activeSave(log){
+  log ??= await logText();const matches=[...log.matchAll(/Loading map \/factorio\/saves\/([^\r\n]+?\.zip):/g)];
   if(matches.length)return path.basename(matches.at(-1)[1]);
   const list=await listFiles(saves,0);return list.filter(x=>x.relative.endsWith('.zip')).sort((a,b)=>b.modified.localeCompare(a.modified))[0]?.relative||null;
 }
@@ -248,25 +248,25 @@ const actions={
   announce:async params=>{assert(typeof params.message==='string'&&params.message.length>0&&params.message.length<=250&&!/[\r\n\x00]/.test(params.message),'Enter a message up to 250 characters.');return await rcon(`/shout ${params.message}`)||'Announcement sent.';},
   console:async params=>{assert(['/players','/time','/seed','/version','/evolution','/admins','/bans','/whitelist get','/help'].includes(params.command),'Choose one of the supported administrative commands.');return await rcon(params.command);},
 };
-let statusCache=null,statusAt=0;
-const statusMetadata=new StatusMetadata();
-async function status(){
-  if(statusCache&&Date.now()-statusAt<3000)return statusCache;
-  const server=await info(),settings=await readJSON(settingsFile,{}),running=server.State.Running,currentWorld=await activeSave();
+const samples=new StatusCache(readStatus,(server,full)=>statusCommands(server,full,rcon));
+const status=()=>samples.get();
+async function readStatus(telemetry){
+  const server=await info(),settings=await readJSON(settingsFile,{}),running=server.State.Running;
+  const log=await logText(),currentWorld=await activeSave(log);
   let players=[],playtime='',seed='',version='',rconReady=false;
   if(running)try{
-    const output=await rcon('/players online');players=output.split('\n').filter(line=>/^\s+\S/.test(line)).map(line=>line.trim().replace(/ \(online\)$/,''));
-    playtime=await rcon('/time');({seed,version}=await statusMetadata.get(server,currentWorld,rcon));rconReady=true;
-  }catch{statusMetadata.clear();}
-  if(!running)statusMetadata.clear();
+    const result=await telemetry(server,currentWorld);
+    players=result.output.split('\n').filter(line=>/^\s+\S/.test(line)).map(line=>line.trim().replace(/ \(online\)$/,''));
+    ({playtime,seed,version}=result);rconReady=true;
+  }catch{ /* A failed sample reports unavailable and expires cached metadata. */ }
   const {cpu,memory}=await host.metrics(running);
-  const log=await logText(),saveEvents=[...log.matchAll(/([\d.]+) (?:Info AppManagerStates[^\n]*Saving finished|Info MainLoop[^\n]*Saving progress: 100)/g)];
+  const saveEvents=[...log.matchAll(/([\d.]+) (?:Info AppManagerStates[^\n]*Saving finished|Info MainLoop[^\n]*Saving progress: 100)/g)];
   const latestEvent=saveEvents.at(-1),started=new Date(server.State.StartedAt).getTime();
   const lastSave=latestEvent?new Date(started+Number(latestEvent[1])*1000).toISOString():null;
   const saveFiles=await listFiles(saves,0),latestFile=saveFiles.filter(x=>x.relative.endsWith('.zip')).sort((a,b)=>b.modified.localeCompare(a.modified))[0];
   const lastSaveAt=lastSave||latestFile?.modified||null;
   const installed=await installedRuntime(data,server).catch(error=>{if(error.code==='ENOENT')return null;throw error;}),softwareRecovery=await runtimeUpdates.pending();
-  statusCache={state:server.State.Status,running,ready:rconReady,paused:running&&rconReady&&players.length===0&&settings.auto_pause,players,playtime,seed,version:version||installed?.softwareVersion||(runtimeServer(server)?'Installing…':server.Config.Image.split(':').at(-1)),softwareRecovery:softwareRecovery?{required:true,backup:softwareRecovery.backup}:null,software:runtimeServer(server)?runtimeSoftware:{version:1,mode:'image'},image:server.Config.Image,currentWorld,lastSaveAt,saveVerified:!!lastSave,cpu,memory,autosaveMinutes:settings.autosave_interval,autosaveSlots:settings.autosave_slots,autoPause:settings.auto_pause,connection:ctx.env.GAME_ADDRESS||'localhost:34197',name:settings.name,activeJob:ctx.active,schedule:ctx.schedule};statusAt=Date.now();return statusCache;
+  return {state:server.State.Status,running,ready:rconReady,paused:running&&rconReady&&players.length===0&&settings.auto_pause,players,playtime,seed,version:version||installed?.softwareVersion||(runtimeServer(server)?'Installing…':server.Config.Image.split(':').at(-1)),softwareRecovery:softwareRecovery?{required:true,backup:softwareRecovery.backup}:null,software:runtimeServer(server)?runtimeSoftware:{version:1,mode:'image'},image:server.Config.Image,currentWorld,lastSaveAt,saveVerified:!!lastSave,cpu,memory,autosaveMinutes:settings.autosave_interval,autosaveSlots:settings.autosave_slots,autoPause:settings.auto_pause,connection:ctx.env.GAME_ADDRESS||'localhost:34197',name:settings.name,activeJob:ctx.active,schedule:ctx.schedule};
 }
 async function handle(req,res,url){
   if(req.method==='GET'&&url.pathname==='/players'){const value=await status();return json(res,200,{available:value.ready,players:value.players.map(name=>({name})),message:value.ready?'':'Factorio is not ready. Start it before managing players.'});}
@@ -416,8 +416,8 @@ async beforeJob(job){
 },
 async afterJob(){},
 waitIdle,
-invalidate(){statusCache=null;statusAt=0;statusMetadata.clear();},
-recentStatus:()=>Date.now()-statusAt<10000?statusCache:null,
+invalidate:()=>samples.clear(),
+recentStatus:()=>samples.recent(),
 locations:[{id:'saves',title:'World storage',path:saves}],
 };
 }

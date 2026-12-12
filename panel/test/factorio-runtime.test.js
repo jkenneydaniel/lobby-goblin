@@ -87,7 +87,7 @@ test('new runtime servers are explicit opt-in; bundled defaults and historical i
     validateManagedCreation({...base, softwareMode: 'arbitrary'}, factorio),
   );
   assert.ok(gameCatalog(factorio).softwareModes.includes('runtime'));
-  assert.match(factorio.managed.catalog.image, /:2\.0\.77-fc\.3$/);
+  assert.match(factorio.managed.catalog.image, /:2\.0\.77-fc\.4$/);
   assert.equal(
     ownedImage('factorio', runtimeImagePolicy.defaultImage),
     true,

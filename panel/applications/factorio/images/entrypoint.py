@@ -37,7 +37,7 @@ def prepare(env, data=Path("/factorio"), game=Path("/opt/factorio")):
             raise ValueError("Data directories must not be symlinks")
         directory.mkdir(parents=True, exist_ok=True)
     config, saves, mods = paths["CONFIG"], paths["SAVES"], paths["MODS"]
-    existing = [file for file in saves.glob("*.zip") if file.is_file() and not file.name.endswith(".tmp.zip")]
+    existing = any(not file.name.endswith(".tmp.zip") and file.is_file() for file in saves.glob("*.zip"))
     identity = (config / "server-id.json").exists()
     previous = (config / "rconpw").exists() or identity
     pending = config / ".initial-world-pending"
@@ -150,29 +150,28 @@ def generate_save(creation, paths):
 def ownership_entries(paths):
     """Visit overlapping roots once; do not follow links encountered inside them."""
     visited = set()
-    roots = {Path(os.path.abspath(directory)) for directory in paths}
-    for directory in sorted(roots, key=lambda item: (len(item.parts), str(item))):
+    roots = {os.path.abspath(directory) for directory in paths}
+    for directory in sorted(roots, key=lambda item: (item.count(os.sep), item)):
         if directory in visited:
             continue
         for parent, directories, files in os.walk(directory, followlinks=False):
-            parent = Path(parent)
             if parent in visited:
                 directories.clear()
                 continue
             visited.add(parent)
             yield parent
             for name in files:
-                yield parent / name
+                yield os.path.join(parent, name)
             # Ordinary directories are visited as parents on the next walk step.
             for name in directories:
-                link = parent / name
-                if link.is_symlink():
+                link = os.path.join(parent, name)
+                if os.path.islink(link):
                     yield link
 
 
 def ensure_ownership(paths, uid, gid):
     for file in ownership_entries(paths):
-        info = file.lstat()
+        info = os.lstat(file)
         if (info.st_uid, info.st_gid) != (uid, gid):
             os.chown(file, uid, gid, follow_symlinks=False)
 

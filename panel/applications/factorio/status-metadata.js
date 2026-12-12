@@ -1,18 +1,54 @@
-// Seed and binary version change far less often than player/time telemetry.
-// Keep a short, process/world-scoped cache without scripting the active game.
-export class StatusMetadata {
-  constructor({now=Date.now,ttl=30000}={}){this.now=now;this.ttl=ttl;this.generation=0;this.cached=null;this.pending=null;}
-  clear(){this.generation++;this.cached=null;this.pending=null;}
-  get(server,world,query){
-    const key=JSON.stringify([server.Id,server.Image||server.Config?.Image,server.State?.StartedAt,world]);
-    if(this.cached?.key===key&&this.now()-this.cached.at<this.ttl)return Promise.resolve(this.cached.value);
-    if(this.pending?.key===key)return this.pending.promise;
-    this.cached=null;const generation=++this.generation;
-    const promise=(async()=>{
-      const seed=await query('/seed'),version=await query('/version'),value={seed,version};
-      if(generation===this.generation)this.cached={key,at:this.now(),value};
+// Keep both caches scoped to one controller generation. An invalidated
+// request can finish for its caller but cannot publish into a new generation.
+export class StatusCache {
+  constructor(read, query, now = Date.now) {
+    this.read = read;
+    this.query = query;
+    this.now = now;
+    this.clear();
+  }
+
+  clear() {
+    this.sample = null;
+    this.pending = null;
+    this.metadata = null;
+  }
+
+  recent(maxAge = 10000) {
+    return this.sample && this.now() - this.sample.at < maxAge
+      ? this.sample.value
+      : null;
+  }
+
+  async get() {
+    const recent = this.recent(3000);
+    if (recent) return recent;
+    if (this.pending) return this.pending;
+
+    let metadata = this.metadata;
+    const telemetry = async (server, world) => {
+      const key = JSON.stringify([
+        server.Id, server.Image || server.Config?.Image, server.State.StartedAt, world,
+      ]);
+      const full = metadata?.key !== key || this.now() - metadata.at >= 30000;
+      const result = await this.query(server, full);
+      if (full) {
+        metadata = {key, at: this.now(), seed: result.seed, version: result.version};
+      }
+      return {...result, seed: metadata.seed, version: metadata.version};
+    };
+
+    const pending = this.read(telemetry);
+    this.pending = pending;
+    try {
+      const value = await pending;
+      if (this.pending === pending) {
+        this.sample = {value, at: this.now()};
+        this.metadata = value.ready ? metadata : null;
+      }
       return value;
-    })().finally(()=>{if(generation===this.generation)this.pending=null;});
-    this.pending={key,promise};return promise;
+    } finally {
+      if (this.pending === pending) this.pending = null;
+    }
   }
 }

@@ -13,3 +13,22 @@ export async function rcon(command, container=process.env.FACTORIO_CONTAINER||'f
   if(state.ExitCode!==0)throw new HttpError(409,'Factorio is not ready to receive commands.');
   return output.trim();
 }
+
+// Only images advertising this protocol accept the two fixed, read-only
+// status options. Older wrappers continue to receive single RCON commands.
+export async function statusCommands(server, full, query) {
+  const commands = full ? ['/players online', '/time', '/seed', '/version'] : ['/players online', '/time'];
+  let replies;
+  if (server.Config?.Labels?.['io.lobby-goblin.rcon-status'] === '1') {
+    replies = JSON.parse(await query(full ? '--lobby-status-full' : '--lobby-status'));
+    if (!Array.isArray(replies) || replies.length !== commands.length ||
+        !replies.every(value => typeof value === 'string' && value.trim())) {
+      throw new Error('Incomplete Factorio status response.');
+    }
+  } else {
+    replies = [];
+    for (const command of commands) replies.push(await query(command));
+  }
+  const [output, playtime, seed, version] = replies.map(value => value.trim());
+  return {output, playtime, seed, version};
+}

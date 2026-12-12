@@ -1,11 +1,17 @@
 # Lobby Goblin Factorio image
 
-The current source builds
-`ghcr.io/jkenneydaniel/factorio-server:2.0.77-fc.3`. This advances the wrapper
-without changing Factorio 2.0.77. Revision 3 includes the first-world retry and
-ownership-scan fixes and current Lobby Goblin labels. Revision 2 is already
-published, so it is never overwritten. New installations and automatic v0.3.4
-migration use revision 3 after publication.
+The bundled image is `ghcr.io/jkenneydaniel/factorio-server:2.0.77-fc.4`.
+It keeps Factorio 2.0.77. New installations and the existing migration for
+legacy images use revision 4 after publication. Existing revision 3 servers
+stay on their chosen image until an administrator changes it.
+
+Revision 4 and the optional `runtime-fc.2` wrapper advertise
+`io.lobby-goblin.rcon-status=1`. The controller uses `rcon --lobby-status`
+for online players and playtime, or `rcon --lobby-status-full` to include seed
+and version. Both return a JSON array in that order. The ordinary single-command
+CLI remains available to older controllers. The new controller uses individual
+commands on images without the label.
+
 It is built independently from digest-pinned Debian and the official Wube
 headless download, verified against the SHA-256 in `image.json`. The image does
 not use or copy from `factoriotools/factorio`. Publishing is a separate step;

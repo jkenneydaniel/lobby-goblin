@@ -4,7 +4,7 @@ Lobby Goblin now maintains both game images:
 
 | Game | Default image | Game installation |
 | --- | --- | --- |
-| Factorio | `ghcr.io/jkenneydaniel/factorio-server:2.0.77-fc.3` | Same Factorio 2.0.77 binary and `/factorio` layout |
+| Factorio | `ghcr.io/jkenneydaniel/factorio-server:2.0.77-fc.4` | Same Factorio 2.0.77 binary and `/factorio` layout |
 | Rust | `ghcr.io/jkenneydaniel/rust-server:steam-lg.2` | First-party SteamCMD bootstrap; existing binaries in `/steamcmd/rust` are reused |
 
 These image tags must be published and publicly pullable before the release's

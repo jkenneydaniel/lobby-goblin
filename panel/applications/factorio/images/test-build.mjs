@@ -12,7 +12,8 @@ const {makeZip}=await import(new URL('panel/core/archive.js',root));
 const owned=gameSources.factory.repository;
 test('runtime image metadata and build sources ship independently from the bundled release',async()=>{
   const definition=await runtimeImageDefinition(),calls=[];await buildRuntimeImage(definition,async args=>calls.push(args));
-  assert.equal(definition.image,owned+':runtime-fc.1');assert.equal(definition.version,undefined);
+  assert.match(await fs.readFile(new URL('./runtime/Dockerfile',import.meta.url),'utf8'),/io\.lobby-goblin\.rcon-status="1"/);
+  assert.equal(definition.image,owned+':runtime-fc.2');assert.equal(definition.version,undefined);
   assert.deepEqual(calls[0].slice(0,5),['build','--platform','linux/amd64','--file',calls[0][4]]);
   assert.ok(calls[0].some(value=>value.endsWith('runtime/Dockerfile')));
   for(const name of ['factorio-image/runtime/Dockerfile','factorio-image/runtime/image.json','factorio-image/runtime.py','factorio-image/test_runtime_install.py','panel/applications/factorio/runtime.js','panel/applications/factorio/runtime-update.js'])assert.equal(publicSource(name),true,name);
@@ -20,12 +21,13 @@ test('runtime image metadata and build sources ship independently from the bundl
 });
 test('the independent image definition pins Debian, the official archive and the x86 platform and owns deployment defaults',async()=>{
   const definition=await imageDefinition(),calls=[];await buildImage(definition,async args=>calls.push(args));
-  assert.equal(definition.image,owned+':2.0.77-fc.3');assert.match(definition.baseImage,/^debian:.*@sha256:/);
+  assert.equal(definition.image,owned+':2.0.77-fc.4');assert.match(definition.baseImage,/^debian:.*@sha256:/);
   assert.equal(calls.length,1);assert.deepEqual(calls[0].slice(0,5),['build','--platform','linux/amd64','--file',calls[0][4]]);
   const dockerfile=await fs.readFile(new URL('./Dockerfile',import.meta.url),'utf8');
+  assert.match(dockerfile,/io\.lobby-goblin\.rcon-status="1"/);
   assert.ok(!dockerfile.includes('factoriotools'));assert.match(dockerfile,/www.factorio.com\/get-download/);assert.match(dockerfile,/sha256sum -c/);
-  assert.match(await fs.readFile(new URL('compose.yaml',root),'utf8'),/FACTORIO_IMAGE:-ghcr.io\/jkenneydaniel\/factorio-server:2.0.77-fc.3/);
-  assert.match(await fs.readFile(new URL('.env.example',root),'utf8'),/^FACTORIO_IMAGE=ghcr.io\/jkenneydaniel\/factorio-server:2.0.77-fc.3/m);
+  assert.match(await fs.readFile(new URL('compose.yaml',root),'utf8'),/FACTORIO_IMAGE:-ghcr.io\/jkenneydaniel\/factorio-server:2.0.77-fc.4/);
+  assert.match(await fs.readFile(new URL('.env.example',root),'utf8'),/^FACTORIO_IMAGE=ghcr.io\/jkenneydaniel\/factorio-server:2.0.77-fc.4/m);
 });
 test('container acceptance commands use only unique disposable resources and clean up a failed start',async()=>{
   const definition=await imageDefinition(),config={Entrypoint:['/docker-entrypoint.sh'],Volumes:{'/factorio':{}},ExposedPorts:{'34197/udp':{},'27015/tcp':{}},Env:['SAVES=/factorio/saves','CONFIG=/factorio/config','MODS=/factorio/mods','SCENARIOS=/factorio/scenarios','SCRIPTOUTPUT=/factorio/script-output','PUID=845','PGID=845','PORT=34197','RCON_PORT=27015'],Labels:{'factorio.version':definition.version,'io.lobby-goblin.compatibility':'1','io.lobby-goblin.image-revision':String(definition.revision)}};
@@ -43,6 +45,8 @@ test('container acceptance commands use only unique disposable resources and cle
       if(args[0]==='logs')return 'Loading map /factorio/saves/Compatibility.zip: fixture';
       if(args[0]==='start'&&fail)throw Error('simulated start failure');
       if(args.includes('--read-only'))return 'Version: '+definition.version+' (build fixture)';
+      if(args.at(-1)==='--lobby-status-full')return JSON.stringify(['players','time','seed',definition.version]);
+      if(args.at(-1)==='--lobby-status')return JSON.stringify(['players','time']);
       if(args[0]==='exec')return args.at(-1)==='/version'?definition.version:args.at(-1).includes('game.tick')?(++ticks===1?'':'42'):'';
       return args[0]==='run'&&args.includes(definition.image)?'compatible':'';
     };

@@ -4,6 +4,23 @@ Measured October 17, 2026. These experiments used generated data, private
 containers and private volumes. They did not use the installed stack, existing
 worlds or credentials. No deployment or publication was performed.
 
+## December 2026 Factorio status and startup changes
+
+In a synthetic controller test, five simultaneous dashboard reads after the
+three-second status cache expired previously ran ten RCON processes, or twelve
+when seed and version had expired. Sharing the pending read reduced those counts
+to two and four respectively on previous images. The new bundled and runtime
+wrappers accept one fixed status request for either case. The controller reads
+one log snapshot per sample and invalidates pending work on lifecycle changes.
+
+In a loopback prototype on macOS arm64 using Python 3.11, median time for
+the two-command sample fell from 74 to 40 ms and the four-command sample
+from 145 to 37 ms over 15 trials with synthetic fragmented responses. A
+10,000-file ownership scan fell from 84 to 63 ms with string paths. The
+small five-save tree showed no meaningful gain. These component experiments
+exclude Docker and the game engine. They do not measure multiplayer UPS.
+Keep the October measurements below as historical baselines.
+
 ## Results and implementation
 
 Values below are medians. Percentages describe the measured component, not

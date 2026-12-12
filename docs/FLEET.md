@@ -30,7 +30,7 @@ registry. Read [migration and recovery](IMAGE_MIGRATION.md) before upgrading.
 ## Start
 
 Docker Engine 26+ with Linux containers on an amd64 host is required by this
-release. Factorio uses the first-party 2.0.77-fc.3 image; Rust uses the first-party
+release. Factorio uses the first-party 2.0.77-fc.4 image; Rust uses the first-party
 steam-lg.2 bootstrap and installs the Steam public server.
 The game image references are resolved to registry digests before provisioning. Rust downloads the
 Steam public branch separately, so its installed game build can change on a

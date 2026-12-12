@@ -104,6 +104,16 @@ export async function buildImage(_definition, run = docker) {
   );
   return buildApplicationImage(recipe, {run: (_program, args) => run(args)});
 }
+async function checkStatus(run, name, version) {
+  const full = JSON.parse(await run(['exec', name, 'rcon', '--lobby-status-full']));
+  const live = JSON.parse(await run(['exec', name, 'rcon', '--lobby-status']));
+  assert.equal(full.length, 4);
+  assert.equal(live.length, 2);
+  assert.ok([...full, ...live].every(value => typeof value === 'string' && value.trim()));
+  assert.equal(full[3].trim(), version);
+  assert.equal(live[0], full[0]);
+}
+
 export async function testImage(definition, run = docker) {
   // Test input only, never a build/runtime dependency of our image.
   const legacy = 'factoriotools/factorio:' + definition.version;
@@ -244,6 +254,7 @@ export async function testImage(definition, run = docker) {
       ready,
       'Image did not load the existing fixture save and expose RCON',
     );
+    await checkStatus(run, name, definition.version);
     const startupLog = await run(['logs', name]);
     assert.match(
       startupLog,
@@ -474,6 +485,7 @@ export async function testRuntimeImage(definition, run = docker) {
     );
     await create('bridge');
     await ready('2.0.77');
+    await checkStatus(run, name, '2.0.77');
     await run(['stop', '--time', '120', name]);
     const receipt = JSON.parse(
       await python(`print(open('/factorio/runtime/installed.json').read())`),

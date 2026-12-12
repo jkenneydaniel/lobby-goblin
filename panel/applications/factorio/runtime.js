@@ -14,7 +14,7 @@ export const runtimeSoftware = Object.freeze({
 });
 export const runtimeImagePolicy = Object.freeze({
   version: 1,
-  defaultImage: 'ghcr.io/jkenneydaniel/factorio-server:runtime-fc.1',
+  defaultImage: 'ghcr.io/jkenneydaniel/factorio-server:runtime-fc.2',
   referencePattern:
     '^ghcr\\.io/jkenneydaniel/factorio-server:runtime-fc\\.(?<revision>[1-9]\\d*)$',
   architecture: 'amd64',

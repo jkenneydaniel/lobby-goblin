@@ -49,6 +49,23 @@ class RuntimeInstall(unittest.TestCase):
             self.assertEqual(self.boot(), game)
         self.assertEqual(len(self.downloads), 1)
 
+    def test_one_inventory_per_activation_and_restart_including_cached_release(self):
+        with patch.object(runtime, "inventory", wraps=runtime.inventory) as scan:
+            old = self.boot()
+            self.assertEqual(scan.call_count, 1)
+            self.assertEqual(self.boot(), old)
+            self.assertEqual(scan.call_count, 2)
+            active = self.data / "runtime/installed.json"
+            # Simulate an interrupted first activation after release publication.
+            active.unlink()
+            self.assertEqual(self.boot(), old)
+            self.assertEqual(scan.call_count, 3)
+            active.unlink()
+            (old / "bin/x64/factorio").write_bytes(b"modified")
+            with self.assertRaisesRegex(ValueError, "no longer matches"):
+                self.boot()
+            self.assertFalse(active.exists())
+
     def test_checksum_failure_preserves_previous_release_and_world_bytes(self):
         old = self.boot()
         (self.data / "saves").mkdir()

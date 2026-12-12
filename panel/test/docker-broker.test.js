@@ -153,11 +153,7 @@ function engine(imageStore = 'classic') {
               : {}),
             'io.lobby-goblin.game': module?.id,
             'factorio.version': '2.0.77',
-            'io.lobby-goblin.image-revision': reference.includes(':runtime-fc.')
-              ? '1'
-              : module?.id === 'rust'
-                ? '2'
-                : '3',
+            'io.lobby-goblin.image-revision': reference.split('@')[0].split('.').at(-1),
           },
         },
       };

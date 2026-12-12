@@ -13,5 +13,14 @@ export function ownedImage(game,image){return !!imageMatch(imagePolicies[game],i
 export function snapshotImageCompatible(game,from,to){
  if(from===to)return true;
  if(ownedImage(game,from)&&ownedImage(game,to)){const [a,ad]=from.split('@'),[b,bd]=to.split('@');if(a===b)return !ad||!bd||ad===bd;}
- return migrationImage(game,from)&&to.split('@')[0]===ownedImages[game];
+ // The bundled 2.0.77 wrappers use the same save format. Accept snapshots
+ // from revision 3 on new servers without scheduling any container migration.
+ const target=to.split('@')[0];
+ if(game==='factorio'){
+  const previous='ghcr.io/jkenneydaniel/factorio-server:2.0.77-fc.3';
+  if(target===previous)return migrationImage(game,from);
+  if(ownedImage(game,from)&&from.split('@')[0]===previous)
+   return target==='ghcr.io/jkenneydaniel/factorio-server:2.0.77-fc.4'&&ownedImage(game,to);
+ }
+ return migrationImage(game,from)&&target===ownedImages[game];
 }
