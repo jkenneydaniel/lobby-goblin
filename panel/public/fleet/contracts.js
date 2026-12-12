@@ -1,6 +1,6 @@
 /** @typedef {import('../shared/contracts.js').Session} Session */
 /** @typedef {import('../shared/contracts.js').OperationJob} OperationJob */
-/** @typedef {{id:string,name:string,local:boolean,connected:boolean,aligned?:boolean,error?:string,lastSeenAt?:number|null,cpuSample?:{percent:number,sampledAt:number}|null}} FleetHost */
+/** @typedef {{id:string,name:string,local:boolean,connected:boolean,snapshotsUnavailable?:boolean,aligned?:boolean,error?:string,lastSeenAt?:number|null,cpuSample?:{percent:number,sampledAt:number}|null}} FleetHost */
 /** @typedef {{id:string,game:string,state:string,applicationName?:string,applicationKind?:string,applicationIcon?:string|undefined,updates?:FleetGame['updates'],webProtocol?:string,hostId?:string,hostName?:string,manageUrl?:string,unavailable?:boolean}} FleetServer */
 /** @typedef {{id:string,hostId?:string,hostName?:string,unavailable?:boolean}} FleetSnapshotRecord */
 /** @typedef {OperationJob & {hostId:string,hostName:string}} FleetJob */

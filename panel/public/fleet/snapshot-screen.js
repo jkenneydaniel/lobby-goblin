@@ -191,7 +191,7 @@ export function createSnapshotScreen({model, getSession, creation, notice}) {
       const item = model.snapshot.snapshots.find(
         (value) => serverKey(value) === key,
       );
-      if (!item) return;
+      if (!item || item.unavailable || !admin()) return;
       if (button.dataset.clone) {
         await creation.open(item);
         return;
@@ -235,6 +235,23 @@ export function createSnapshotScreen({model, getSession, creation, notice}) {
           'Delete snapshot',
         ))
       ) {
+        if (!ctx.isCurrent() || !admin()) return;
+        const latest = model.snapshot.snapshots.find(
+          (value) => serverKey(value) === key,
+        );
+        if (
+          !latest ||
+          latest.unavailable ||
+          latest.title !== item.title ||
+          latest.created !== item.created ||
+          model.busy(item.hostId)
+        ) {
+          problem =
+            'The snapshot changed or its host is busy or unavailable. Review the library before deleting.';
+          paint(ctx);
+          ctx.root.querySelector('[role="alert"]')?.focus();
+          return;
+        }
         const job = await ctx.request(
           model.route(item.hostId, '/snapshots/' + item.id + '/remove'),
           {method: 'POST', body: {confirm: true, title: item.title}},
@@ -252,7 +269,7 @@ export function createSnapshotScreen({model, getSession, creation, notice}) {
   }
   return {
     async mount(ctx) {
-      await model.refresh();
+      await model.refresh({waitForStatus: false});
       paint(ctx);
       ctx.onDispose(() => {
         filters.composing = false;

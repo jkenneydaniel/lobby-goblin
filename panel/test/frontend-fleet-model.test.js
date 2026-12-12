@@ -73,3 +73,111 @@ test('fleet native management progress stays host-scoped and never requests admi
  assert.equal(model.busy('local'),false);assert.equal(model.snapshot.jobs.find(job=>job.id===setup.id).recovery.required,true);assert.ok(calls.includes('/hosts/remote/jobs?progress=1&workflows=1'));
  user={username:'Viewer',role:'viewer'};model.reset();calls.length=0;await model.refresh();assert.ok(calls.includes('/hosts/remote/jobs?progress=1'));assert.ok(!calls.some(route=>route.includes('workflows')));assert.equal(model.snapshot.jobs.length,0);
 });
+
+test('snapshot failures preserve server status, scoped job completion and the other host library', async () => {
+  const user = {role: 'admin'}, completed = [];
+  const hosts = [{id: 'a', name: 'Local', connected: true, local: true},
+    {id: 'b', name: 'Remote', connected: true, local: false}];
+  let failure = '', title = 'Original';
+  const model = createFleetModel({
+    getSession: () => user,
+    request: async route => {
+      if (route === '/hosts') return {hosts};
+      if (route.endsWith('/servers')) return {servers: [{id: 'one', state: 'installed'}]};
+      if (route.endsWith('/snapshots')) {
+        if (failure && route.startsWith('/hosts/b/')) {
+          if (failure === 'invalid') return {};
+          throw Error('Fixture library failed');
+        }
+        return {snapshots: [{id: 'same', title}]};
+      }
+      return {active: null, jobs: [{id: 'done', state: 'succeeded'}]};
+    },
+    fetchStatus: async () => ({running: true, ready: true}),
+  });
+  await model.refresh();
+  model.trackJob('b', 'done', job => completed.push(job.hostId));
+  title = 'Updated';
+  for (failure of ['rejected', 'invalid']) {
+    const result = await model.refresh();
+    assert.equal(result.hosts[1].connected, true);
+    assert.equal(result.hosts[1].snapshotsUnavailable, true);
+    assert.equal(result.live.size, 2);
+    assert.equal(result.snapshots[0].title, 'Updated');
+    assert.equal(result.snapshots[1].title, 'Original');
+    assert.equal(result.snapshots[1].unavailable, true);
+    assert.deepEqual(completed, ['b']);
+  }
+  failure = '';
+  const recovered = await model.refresh();
+  assert.equal(recovered.hosts[1].snapshotsUnavailable, false);
+  assert.equal(recovered.snapshots[1].title, 'Updated');
+  assert.equal(recovered.snapshots[1].unavailable, undefined);
+  assert.equal(hosts[1].snapshotsUnavailable, undefined);
+});
+
+test('an unreachable host list fences cached data until fresh status arrives', async () => {
+  const principal = {role: 'admin'}, reconnect = deferred(), phases = [];
+  let mode = 'online';
+  const model = createFleetModel({
+    getSession: () => principal,
+    request: async route => {
+      if (mode === 'offline') throw Error('Connection lost');
+      if (route === '/hosts') return {hosts: [{id: 'a', local: true, connected: true}]};
+      if (route === '/servers') return {servers: [{id: 'one', state: 'installed'}]};
+      if (route === '/snapshots') return {snapshots: [{id: 'copy'}]};
+      return {jobs: [], active: null};
+    },
+    fetchStatus: async () => mode === 'online' ? {ready: true} : reconnect.promise,
+    onChange: state => phases.push(state.live.size),
+  });
+  await model.refresh();
+  mode = 'offline';
+  await assert.rejects(model.refresh(), /Connection lost/);
+  assert.equal(model.snapshot.hosts[0].connected, false);
+  assert.equal(model.snapshot.servers[0].unavailable, true);
+  assert.equal(model.snapshot.snapshots[0].unavailable, true);
+  assert.equal(model.snapshot.live.size, 0);
+  const offlinePhases = phases.length;
+  await assert.rejects(model.refresh(), /Connection lost/);
+  assert.equal(phases.length, offlinePhases);
+  mode = 'reconnecting';
+  const pending = model.refresh();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(model.snapshot.hosts[0].connected, true);
+  assert.equal(phases.at(-1), 0);
+  reconnect.resolve({ready: false, state: 'exited'});
+  await pending;
+  assert.equal(model.snapshot.live.get('a:one').state, 'exited');
+});
+
+test('one slow status check does not stall later requests and reset stops the queue', async () => {
+  const principal = {role: 'viewer'}, blocked = deferred(), urls = [];
+  let active = 0, peak = 0;
+  const model = createFleetModel({
+    getSession: () => principal,
+    request: async route => {
+      if (route === '/hosts') return {hosts: [{id: 'a', local: true, connected: true}]};
+      if (route === '/servers') return {servers: Array.from({length: 12}, (_, id) => ({id: String(id), state: 'installed'}))};
+      if (route === '/snapshots') return {snapshots: []};
+      return {jobs: [], active: null};
+    },
+    fetchStatus: async url => {
+      urls.push(url);
+      peak = Math.max(++active, peak);
+      if (urls.length === 1 || urls.length >= 6) await blocked.promise;
+      active--;
+      return {ready: true};
+    },
+  });
+  const pending = model.refresh();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(peak, 4);
+  assert.equal(urls.length, 8);
+  assert.equal(new Set(urls).size, urls.length);
+  model.reset();
+  blocked.resolve();
+  await pending;
+  assert.equal(urls.length, 8);
+  assert.equal(model.snapshot.live.size, 0);
+});

@@ -36,10 +36,15 @@ export function createFleetModel({
   let snapshot = empty(),
     generation = 0,
     abort = new AbortController();
-  /** @type {Promise<import('./contracts.js').FleetSnapshot>|null} */
+  /** @typedef {Promise<import('./contracts.js').FleetSnapshot>} FleetRead */
+  /** @type {{inventory:FleetRead, complete:FleetRead}|null} */
   let reading = null;
   /** @type {Map<string,Map<string,(job:import('./contracts.js').FleetJob)=>void>>} */
   const tracked = new Map();
+  /** @param {import('./contracts.js').FleetServer} server */
+  const canSample = (server) =>
+    !server.unavailable &&
+    ['installed', 'starting', 'attention'].includes(server.state);
   /** @param {number} version @param {import('./contracts.js').Session} user */
   const current = (version, user) =>
     generation === version && getSession() === user && !abort.signal.aborted;
@@ -58,12 +63,42 @@ export function createFleetModel({
       return snapshot;
     }
     const {
-      hosts,
+      hosts: roster,
       observedAt,
       applications = [],
     } = /** @type {{hosts:import('./contracts.js').FleetHost[],applications?:import('./contracts.js').FleetGame[],observedAt?:number}} */ (
-      await api('/hosts')
+      await api('/hosts').catch((error) => {
+        // A failed roster refresh cannot vouch for any previously seen host.
+        // Only publish the transition. Re-emitting the same offline model on
+        // every rejected mount could trigger another mount via the router.
+        if (
+          current(version, user) &&
+          snapshot.hosts.some((host) => host.connected)
+        ) {
+          snapshot = {
+            ...empty(),
+            games: snapshot.games,
+            hosts: snapshot.hosts.map((host) => ({...host, connected: false})),
+            servers: snapshot.servers.map((item) => ({
+              ...item,
+              unavailable: true,
+            })),
+            snapshots: snapshot.snapshots.map((item) => ({
+              ...item,
+              unavailable: true,
+            })),
+            workflowUnavailable: true,
+          };
+          onChange(snapshot);
+        }
+        throw error;
+      })
     );
+    if (!current(version, user)) return snapshot;
+    const hosts = roster.map((host) => ({
+      ...host,
+      snapshotsUnavailable: false,
+    }));
     const packages = new Map(applications.map((app) => [app.id, app]));
     const hostClockOffset =
       typeof observedAt === 'number' && Number.isFinite(observedAt)
@@ -86,8 +121,24 @@ export function createFleetModel({
     }
     /** @param {import('./contracts.js').FleetHost} host */
     async function requestSnapshots(host) {
-      return /** @type {{snapshots:import('./contracts.js').FleetSnapshotRecord[]}} */ (
-        await api(hostRoute(host, '/snapshots'))
+      try {
+        const result =
+          /** @type {{snapshots:import('./contracts.js').FleetSnapshotRecord[]}} */ (
+            await api(hostRoute(host, '/snapshots'))
+          );
+        if (Array.isArray(result?.snapshots)) return result.snapshots;
+      } catch (error) {
+        if (signal.aborted) throw error;
+      }
+      // A library failure is not evidence that the host or its servers failed.
+      return null;
+    }
+    /** @param {string} hostId */
+    function retainSnapshots(hostId) {
+      snapshots.push(
+        ...snapshot.snapshots
+          .filter((item) => item.hostId === hostId)
+          .map((item) => ({...item, unavailable: true})),
       );
     }
     /** @param {import('./contracts.js').FleetHost} host */
@@ -161,13 +212,18 @@ export function createFleetModel({
                   };
                 }),
             );
-            snapshots.push(
-              ...library.snapshots.map((item) => ({
-                ...item,
-                hostId: host.id,
-                hostName: host.name,
-              })),
-            );
+            if (library === null) {
+              host.snapshotsUnavailable = true;
+              retainSnapshots(host.id);
+            } else {
+              snapshots.push(
+                ...library.map((item) => ({
+                  ...item,
+                  hostId: host.id,
+                  hostName: host.name,
+                })),
+              );
+            }
             jobs.push(
               ...allJobs.map((job) => ({
                 ...job,
@@ -187,19 +243,17 @@ export function createFleetModel({
             .filter((item) => item.hostId === host.id)
             .map((item) => ({...item, unavailable: true})),
         );
-        snapshots.push(
-          ...snapshot.snapshots
-            .filter((item) => item.hostId === host.id)
-            .map((item) => ({...item, unavailable: true})),
-        );
+        retainSnapshots(host.id);
       }),
     );
     if (!current(version, user)) return snapshot;
+    const hostOrder = new Map(hosts.map((host, index) => [host.id, index]));
     /** @param {{hostId?:string}} item */
-    const order = (item) => hosts.findIndex((host) => host.id === item.hostId);
+    const order = (item) => hostOrder.get(item.hostId || '') ?? -1;
     servers.sort((a, b) => order(a) - order(b));
     snapshots.sort((a, b) => order(a) - order(b));
-    const keys = new Set(servers.map(serverKey));
+    // Drop offline readings before the first paint, even if the same ID returns.
+    const keys = new Set(servers.filter(canSample).map(serverKey));
     for (const key of live.keys()) if (!keys.has(key)) live.delete(key);
     const next = {
       ...snapshot,
@@ -225,33 +279,51 @@ export function createFleetModel({
     snapshot = next;
     for (const complete of settled) complete();
     onChange(snapshot);
-    for (let index = 0; index < servers.length; index += 4)
-      await Promise.all(
-        servers
-          .slice(index, index + 4)
-          .filter(
-            (server) =>
-              !server.unavailable &&
-              ['installed', 'starting', 'attention'].includes(server.state),
-          )
-          .map(async (server) => {
-            try {
-              const value = await fetchStatus(
-                server.manageUrl + 'api/status',
-                AbortSignal.any([signal, AbortSignal.timeout(10000)]),
-              );
-              if (!current(version, user)) return;
-              if (value) live.set(serverKey(server), value);
-              else live.delete(serverKey(server));
-            } catch {
-              if (current(version, user)) live.delete(serverKey(server));
-            }
-          }),
-      );
-    if (current(version, user)) {
-      snapshot = {...snapshot, live};
+    return snapshot;
+  }
+  /** @param {number} version @param {import('./contracts.js').Session} user @param {AbortSignal} signal */
+  async function sampleStatuses(version, user, signal) {
+    if (!current(version, user) || snapshot.assigned) return snapshot;
+    const eligible = snapshot.servers.filter(canSample);
+    const live = new Map(snapshot.live);
+    // Share one queue across four readers. Each free slot can take the next
+    // server without waiting for a slow peer to finish its ten-second timeout.
+    const pending = eligible.values();
+    // Publish completed readings together when stragglers would otherwise
+    // keep every server at "Checking". Fast polls still render only once here.
+    /** @type {ReturnType<typeof setTimeout>|undefined} */
+    let preview;
+    function publishReadings() {
+      if (!current(version, user)) return;
+      snapshot = {...snapshot, live: new Map(live)};
       onChange(snapshot);
     }
+    async function sample() {
+      for (const server of pending) {
+        if (!current(version, user)) return;
+        try {
+          const value = await fetchStatus(
+            server.manageUrl + 'api/status',
+            AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+          );
+          if (!current(version, user)) return;
+          if (value) live.set(serverKey(server), value);
+          else live.delete(serverKey(server));
+        } catch {
+          if (!current(version, user)) return;
+          live.delete(serverKey(server));
+        }
+        preview ??= setTimeout(publishReadings, 350);
+      }
+    }
+    try {
+      await Promise.all(
+        Array.from({length: Math.min(eligible.length, 4)}, sample),
+      );
+    } finally {
+      clearTimeout(preview);
+    }
+    publishReadings();
     return snapshot;
   }
   return {
@@ -274,20 +346,25 @@ export function createFleetModel({
       if (!watched) tracked.set(hostId, (watched = new Map()));
       watched.set(jobId, complete);
     },
-    refresh() {
-      if (reading) return reading;
+    // Inventory screens can mount while live readings are still in flight.
+    // Polls and explicit refreshes share both stages of the same request.
+    refresh({waitForStatus = true} = {}) {
+      if (reading) return waitForStatus ? reading.complete : reading.inventory;
       const user = getSession();
       if (!user) return Promise.resolve(snapshot);
       const version = generation,
         signal = abort.signal;
-      const pending = load(version, user, signal);
-      reading = pending;
-      void pending
+      const inventory = load(version, user, signal);
+      const complete = inventory.then(() =>
+        sampleStatuses(version, user, signal),
+      );
+      reading = {inventory, complete};
+      void complete
         .finally(() => {
-          if (reading === pending) reading = null;
+          if (reading?.complete === complete) reading = null;
         })
         .catch(() => {});
-      return pending;
+      return waitForStatus ? complete : inventory;
     },
     reset() {
       generation++;

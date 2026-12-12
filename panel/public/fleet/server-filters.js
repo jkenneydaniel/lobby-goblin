@@ -1,3 +1,4 @@
+import {filterOptions} from './filter-options.js';
 import {slicePage, listPageControls} from '../shared/list-pages.js';
 import {escapeHTML as esc} from '../shared/view.js';
 import {
@@ -133,20 +134,9 @@ export function serverCollection(snapshot, admin, filters) {
   const statusButtons = snapshot.assigned
     ? ''
     : `<div class="server-status-filters" role="group" aria-label="Filter by status">${['', ...[...statuses].sort((a, b) => (statusOrder.indexOf(a) + 1 || 99) - (statusOrder.indexOf(b) + 1 || 99) || a.localeCompare(b))].map((status) => `<button type="button" aria-pressed="${status === filters.status}" data-server-choice="status" data-server-focus="status:${esc(status)}" value="${esc(status)}">${status ? `<span aria-hidden="true" class="status-dot" data-availability="${esc(status)}"></span>` : ''}<span>${esc(status || 'All')}</span><strong>${status ? availability.get(status) || 0 : context.length}</strong></button>`).join('')}</div>`;
-  const options = (items, selected, missing) => {
-    const values = [...items].sort((a, b) =>
-      String(a[1]).localeCompare(String(b[1])),
-    );
-    if (selected && !items.has(selected)) values.push([selected, missing]);
-    return values
-      .map(
-        ([value, label]) =>
-          `<option value="${esc(value)}" ${value === selected ? 'selected' : ''}>${esc(label)}</option>`,
-      )
-      .join('');
-  };
+
   const table = filters.view === 'table',
-    toolbar = `<div class="server-filters" role="search" aria-label="Find servers"><label class="server-search">${icon('search')}<input aria-label="Find servers" type="search" data-server-filter="search" maxlength="200" value="${esc(filters.search)}" placeholder="Search servers"></label><button type="button" class="server-filter-toggle" data-toggle-server-filters data-server-focus="filters" aria-controls="server-filter-options" aria-expanded="${!!filters.showOptions}">${icon('adjustments')} Filters</button><div id="server-filter-options" class="server-filter-options" data-expanded="${!!filters.showOptions}"><select aria-label="Filter by application" data-server-filter="application"><option value="">All applications</option>${options(applications, filters.application, 'Selected application (not in current list)')}</select>${snapshot.assigned ? '' : `<select aria-label="Filter by host" data-server-filter="host"><option value="">All hosts</option>${options(hosts, filters.host, 'Selected host (not in current list)')}</select>`}<select aria-label="Sort servers" data-server-filter="sort"><option value="host" ${(filters.sort || 'host') === 'host' ? 'selected' : ''}>${snapshot.assigned ? 'Current order' : 'Group by host'}</option><option value="name" ${filters.sort === 'name' ? 'selected' : ''}>Name A–Z</option><option value="name-desc" ${filters.sort === 'name-desc' ? 'selected' : ''}>Name Z–A</option>${snapshot.assigned ? '' : `<option value="sample-cpu" ${filters.sort === 'sample-cpu' ? 'selected' : ''}>Sampled CPU, high to low</option><option value="sample-memory" ${filters.sort === 'sample-memory' ? 'selected' : ''}>Sampled memory, high to low</option>`}</select>${
+    toolbar = `<div class="server-filters" role="search" aria-label="Find servers"><label class="server-search">${icon('search')}<input aria-label="Find servers" type="search" data-server-filter="search" maxlength="200" value="${esc(filters.search)}" placeholder="Search servers"></label><button type="button" class="server-filter-toggle" data-toggle-server-filters data-server-focus="filters" aria-controls="server-filter-options" aria-expanded="${!!filters.showOptions}">${icon('adjustments')} Filters</button><div id="server-filter-options" class="server-filter-options" data-expanded="${!!filters.showOptions}"><select aria-label="Filter by application" data-server-filter="application"><option value="">All applications</option>${filterOptions(applications, filters.application, 'Selected application (not in current list)')}</select>${snapshot.assigned ? '' : `<select aria-label="Filter by host" data-server-filter="host"><option value="">All hosts</option>${filterOptions(hosts, filters.host, 'Selected host (not in current list)')}</select>`}<select aria-label="Sort servers" data-server-filter="sort"><option value="host" ${(filters.sort || 'host') === 'host' ? 'selected' : ''}>${snapshot.assigned ? 'Current order' : 'Group by host'}</option><option value="name" ${filters.sort === 'name' ? 'selected' : ''}>Name A–Z</option><option value="name-desc" ${filters.sort === 'name-desc' ? 'selected' : ''}>Name Z–A</option>${snapshot.assigned ? '' : `<option value="sample-cpu" ${filters.sort === 'sample-cpu' ? 'selected' : ''}>Sampled CPU, high to low</option><option value="sample-memory" ${filters.sort === 'sample-memory' ? 'selected' : ''}>Sampled memory, high to low</option>`}</select>${
       snapshot.assigned
         ? ''
         : `<div class="server-view-choice" role="group" aria-label="View servers">${[

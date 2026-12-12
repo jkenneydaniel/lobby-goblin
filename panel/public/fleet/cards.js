@@ -168,13 +168,18 @@ export function serverTable(snapshot, admin, collapsed) {
     )
     .join('')}</table></div>`;
 }
-export function snapshotCards({snapshots, hostJobs}, admin) {
+export function snapshotCards({snapshots, hostJobs, hosts = []}, admin) {
+  const libraryFailures = new Set(
+    hosts
+      .filter((host) => host.connected && host.snapshotsUnavailable)
+      .map((host) => host.id),
+  );
   const hostBusy = (id) => !!hostJobs.get(id);
   return snapshots.length
     ? snapshots
         .map(
           (s) =>
-            `<article class="card snapshot-entry"><div><span class="game">${esc(s.game.toUpperCase())} · ${esc(s.hostName)}</span><h2>${esc(s.title)}</h2><p>From ${esc(s.sourceName)} · ${esc(new Date(s.created).toLocaleDateString())}</p><p class="hint">${s.files} verified ${s.files === 1 ? 'file' : 'files'} · ${esc(formatBytes(s.bytes))}${s.includesPlayerData ? ' · Includes player progress and blueprints' : ''}</p>${s.unavailable ? '<p class="hint">Host unavailable · last known snapshot information.</p>' : ''}</div>${admin ? `<div class="actions"><button data-inspect="${serverKey(s)}" ${s.unavailable ? 'disabled' : ''}>View contents</button><button data-clone="${serverKey(s)}" class="primary" ${hostBusy(s.hostId) || s.unavailable ? 'disabled' : ''}>Create server on this host</button><button class="danger" data-delete-snapshot="${serverKey(s)}" ${hostBusy(s.hostId) || s.unavailable ? 'disabled' : ''}>Delete snapshot</button></div>` : ''}</article>`,
+            `<article class="card snapshot-entry"><div><span class="game">${esc(s.game.toUpperCase())} · ${esc(s.hostName)}</span><h2>${esc(s.title)}</h2><p>From ${esc(s.sourceName)} · ${esc(new Date(s.created).toLocaleDateString())}</p><p class="hint">${s.files} verified ${s.files === 1 ? 'file' : 'files'} · ${esc(formatBytes(s.bytes))}${s.includesPlayerData ? ' · Includes player progress and blueprints' : ''}</p>${s.unavailable ? `<p class="hint">${libraryFailures.has(s.hostId) ? 'Library unavailable' : 'Host unavailable'} · last known snapshot information.</p>` : ''}</div>${admin ? `<div class="actions"><button data-inspect="${serverKey(s)}" ${s.unavailable ? 'disabled' : ''}>View contents</button><button data-clone="${serverKey(s)}" class="primary" ${hostBusy(s.hostId) || s.unavailable ? 'disabled' : ''}>Create server on this host</button><button class="danger" data-delete-snapshot="${serverKey(s)}" ${hostBusy(s.hostId) || s.unavailable ? 'disabled' : ''}>Delete snapshot</button></div>` : ''}</article>`,
         )
         .join('')
     : '<div class="empty"><h2>A library worth returning to.</h2><p>Publish a consistent saved world from a managed server. Each snapshot stays on its source host; clones become independent servers there.</p></div>';
