@@ -34,7 +34,8 @@ for a working package that needs no custom panel code.
 | --- | --- | --- |
 | Single HTTP process | Status Page or the copyable template | Image, health check, ports, typed public settings and a bounded data claim |
 | Game with save or protocol rules | Factorio, Rust or the Arena test package | A managed adapter for readiness, consistent saves, restore and any specialist screens |
-| Web app with workers and scheduled work | The `web-stack` test fixture | Process dependencies, per-role readiness, private configuration, deployment and backup contracts |
+| Laravel with a shared lifecycle | [Laravel starter](../panel/applications/laravel/README.md) | Apache, a queue worker and scheduler, SQLite schema, health checks and private instance storage |
+| Independently managed roles | The `web-stack` test fixture | Process dependencies, per-role readiness, private configuration, deployment and backup contracts |
 
 The registry loads controllers separately from fleet provisioning. Only a
 validated `managed` adapter enters the creation catalogue, broker allowlist and
@@ -81,7 +82,7 @@ reader or public web link.
 
 ## Existing providers
 
-Select `managed-container-v1` for one required web/service/worker process in one
+Select `managed-container-v1` for one required web/service/worker lifecycle in one
 reviewed amd64 image, with TCP/UDP listeners and one data claim. The image owns
 its command and must supply a Docker health check. The provider supplies:
 
@@ -112,6 +113,15 @@ The profile requires a numeric non-root image UID (1–65535) with group 0. Its
 scoped data directory is mode 0770; restored data files are mode 0660. This lets
 the application write its own data without adding privileges to storage workers.
 Private control/state directories remain outside the application's mount.
+
+With `storage.privateInstance.requiredFiles`, the mounted root is 0750 and
+the writable data root moves to `content/`. The declared files must be present
+and nonempty for backup and clone. A private 32-byte `instance.key` and a
+one-time initialization marker sit outside that tree. Clones receive fresh keys,
+while retained recovery preserves the original key and requires complete storage.
+See the [Laravel package](../panel/applications/laravel/README.md) for the exact
+recovery contract.
+
 Applications requiring another ownership model, private secret providers, deployment tasks, multiple
 services, database-consistent backups, ingress or TLS need a reviewed profile.
 They cannot obtain those capabilities by adding arbitrary definition fields.

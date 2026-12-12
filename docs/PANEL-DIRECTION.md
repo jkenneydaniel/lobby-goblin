@@ -99,8 +99,9 @@ The lead owns the backlog and qualification studies. Prioritize:
    and native Bedrock are goals, including edition-appropriate mods and Add-Ons.
    The [edition/content plan](MINECRAFT.md) separates those tracks from the approved
    Java fixture slice. Valheim follows; neither game is registered.
-3. A reviewed production multi-service design, then a fixed-version disposable
-   Laravel pilot with web, worker and scheduler health and recovery.
+3. Extend the [single-container Laravel pilot](../panel/applications/laravel/README.md)
+   only after reviewing independent service lifecycles, migration permissions
+   and consistent recovery across external stores.
 4. A bounded Varnish profile with a declared origin and validated cache policy;
    Magento follows proven dependency, deployment and database/media recovery.
 

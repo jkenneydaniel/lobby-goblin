@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "images": [
+    {
+      "id": "server",
+      "manifest": "images/image.json",
+      "dockerfile": "Dockerfile",
+      "files": [
+        {
+          "source": "images/Dockerfile",
+          "target": "Dockerfile"
+        },
+        {
+          "source": "images/composer.json",
+          "target": "composer.json"
+        },
+        {
+          "source": "images/composer-lock.json",
+          "target": "composer.lock"
+        },
+        {
+          "source": "images/bootstrap.php",
+          "target": "bootstrap/app.php"
+        },
+        {
+          "source": "images/artisan.php",
+          "target": "artisan"
+        },
+        {
+          "source": "images/index.php",
+          "target": "public/index.php"
+        },
+        {
+          "source": "images/routes.php",
+          "target": "routes/web.php"
+        },
+        {
+          "source": "images/Tick.php",
+          "target": "app/Tick.php"
+        },
+        {
+          "source": "images/schema.php",
+          "target": "database/migrations/0001_01_01_000000_create_application.php"
+        },
+        {
+          "source": "images/runtime.php",
+          "target": "runtime.php"
+        },
+        {
+          "source": "images/health.php",
+          "target": "health.php"
+        },
+        {
+          "source": "images/heartbeat.php",
+          "target": "heartbeat.php"
+        }
+      ],
+      "buildArgs": {
+        "BASE_IMAGE": "baseImage"
+      },
+      "checks": [
+        {
+          "runner": "node-test",
+          "file": "images/application.test.mjs"
+        }
+      ],
+      "acceptance": [
+        "images/acceptance.mjs"
+      ]
+    }
+  ]
+}

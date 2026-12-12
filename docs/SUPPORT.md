@@ -27,6 +27,7 @@ and [provider contract](APPLICATION_PACKAGES.md) determine current support.
 | Factorio | Game-aware lifecycle, worlds/saves, map previews, players, typed settings, mods, backups and reviewed software/image changes | Linux amd64 game images. Bundled baseline and runtime-delivery variants have distinct image/software identities. Preserve exact selected releases, save barriers, world formats and explicit upgrade/recovery consent. See [images](../panel/applications/factorio/images/README.md), [updates](UPDATES.md) and [verification](VERIFICATION.md). |
 | Rust | Game-aware lifecycle, players/logs/settings, Carbon/Oxide/uMod workflows, backups, reviewed installation/change and recovery | Linux amd64 game/worker paths. Installed software, selected image and worker compatibility are separate identities. Old workers may be refused for management upgrade; a Steam heartbeat alone is not game readiness. See [Rust](RUST.md), [image/software guide](../panel/applications/rust/images/README.md) and [verification](VERIFICATION.md). |
 | Status Page | Real single-container HTTP process, typed public settings, Docker health readiness, logs, shared accounts/operations and stopped-data snapshots/cloning | `managed-container-v1`, reviewed Linux amd64 image, one process and one data claim. Non-root UID/group policy, immutable image admission and bounded archives apply. [Package](../panel/applications/status-page/README.md), [definition](../panel/applications/status-page/definition.json), [historical native/broker evidence](verification/application-packages.md). |
+| [Laravel starter](../panel/applications/laravel/README.md) | Laravel 13.46.0, public HTTP page, SQLite, database queue and scheduler, stopped settings and snapshot clones | One reviewed amd64 container. The image must be published separately. A clone has a new key. No external database, uploaded code, independent scaling or live migrations. |
 
 The [panel/controller image](DEVELOPMENT.md#shared-runtime-publication) has
 amd64/arm64 publication and smoke-test paths. That does not make each game or
@@ -37,7 +38,7 @@ recorded disposable tests do not establish support on every host or deployment.
 ### Single-container application limits
 
 The real [container provider](../panel/core/container-application.js) supplies
-one image-owned process with a Docker health check, typed **non-secret** JSON
+one image-owned lifecycle with a Docker health check, typed **non-secret** JSON
 settings, stopped-state configuration and explicit immutable image admission.
 It refuses multiple services, private secret references and deployment tasks.
 
@@ -63,13 +64,13 @@ deployment decision.
 | Contract | Evidence | What remains unproven |
 | --- | --- | --- |
 | Shared game/application presentation and permissions | Factorio/Rust packages, the synthetic Arena and non-game browser fixtures, [definitions](APPLICATION_DEFINITIONS.md) | Arena is not a registered production game. A synthetic page does not establish a new game binary or provider. |
-| Web, queue and scheduler dependency/health coordination | [Service factory](../panel/core/service-application.js), [service tests](../panel/test/application-services.test.js), [synthetic definition](../panel/test/fixtures/service-app-definition.json) | Production multi-service Docker provisioning, real PHP execution and complete application health. |
+| Web, queue and scheduler dependency/health coordination | [Service factory](../panel/core/service-application.js), [service tests](../panel/test/application-services.test.js), [synthetic definition](../panel/test/fixtures/service-app-definition.json) | Independent Docker services and cross-container coordination. The Laravel starter supervises all three roles in one container. |
 | Private reference seams and deployment uncertainty | [Deployment contract](APPLICATION_DEFINITIONS.md#private-providers-and-deployment-recovery), [deployment tests](../panel/test/application-deployment.test.js) | A production secrets product, real migrations, ingress and database-consistent recovery. Unknown effects must not be replayed merely because a final artifact is absent. |
 
-Laravel, Magento and Varnish are **planned**, not registered packages. A Laravel
-web response would not prove worker/scheduler readiness, and a filesystem ZIP
-would not prove database/media consistency. Declaring more services or secret
-fields cannot grant production behavior that a provider explicitly refuses.
+Magento and Varnish remain planned. The Laravel starter requires a successful
+scheduled database job and recent worker and scheduler activity alongside HTTP
+health. Its stopped backup boundary covers one local SQLite database and files.
+Application-specific migration and recovery plans are required for other stores.
 
 ## Pterodactyl comparison
 
@@ -105,7 +106,7 @@ These priorities follow current engineering evidence, not measured demand.
 | --- | --- | --- |
 | First | Minecraft Java and native Bedrock, with edition-appropriate mods/Add-Ons; Valheim follows | Official distribution/terms and exact game/JRE/image identities; explicit operator acknowledgements; version-aware readiness, graceful save/stop, restart, complete backup/clone and interrupted recovery; negative ownership/scope tests. No binaries or native servers were run for this matrix. |
 | Foundation | Production multi-service provider design | Per-service storage/configuration and private references, resource/network boundaries, dependency readiness, partial-start recovery and durable uncertain effects. A failed required worker must prevent whole-stack health. Return concrete sensitive implementation scopes before executing them. |
-| First application pilot | Fixed-version disposable Laravel sample | Web, queue and scheduler lifecycle, correct public root, writable storage, cache generation, worker reload, scheduling coordination, chosen database/cache and migration/recovery evidence. [Deployment](https://laravel.com/framework/docs/13.x/deployment), [queues](https://laravel.com/framework/docs/13.x/queues), [scheduler](https://laravel.com/framework/docs/13.x/scheduling). |
+| Beyond the [Laravel starter](../panel/applications/laravel/README.md) | Independently managed services and external data | Web, queue and scheduler lifecycle, correct public root, writable storage, cache generation, worker reload, scheduling coordination, chosen database/cache and migration/recovery evidence. [Deployment](https://laravel.com/framework/docs/13.x/deployment), [queues](https://laravel.com/framework/docs/13.x/queues), [scheduler](https://laravel.com/framework/docs/13.x/scheduling). |
 | Alongside foundations | Bounded Varnish profile | Exact distribution/version, declared origin, generated/validated policy, origin-failure behavior, private-response handling, cache bounds and unauthorized purge rejection. Arbitrary VCL/VMODs are outside the initial profile. [Distribution](https://www.varnish.org/), [VCL](https://www.varnish.org/docs/reference/vcl/), [purge](https://www.varnish.org/docs/tutorials/purge/). |
 | After recovery foundations | Magento Open Source or Adobe Commerce, with an explicit edition/version | Official dependency matrix; database/media backup and recovery; search readiness, cron/indexer/consumer observations and a disposable end-to-end journey. No customer/payment data or production traffic. [Requirements](https://experienceleague.adobe.com/en/docs/commerce-operations/installation-guide/system-requirements), [cron](https://experienceleague.adobe.com/en/docs/commerce-operations/configuration-guide/cli/configure-cron-jobs). |
 

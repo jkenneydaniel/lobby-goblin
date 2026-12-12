@@ -2,9 +2,9 @@
 
 Status: the checked definition, shared presentation and service-lifecycle paths
 are implemented locally. Factorio and Rust use the package model; the non-game
-conformance package uses synthetic providers. A production single-container provider is available. Multi-service host
-provisioning and Laravel hosting remain future
-product work. Current acceptance is tracked in the
+conformance package uses synthetic providers. The [Laravel starter](../panel/applications/laravel/README.md)
+uses a single production container with supervised processes. Provisioning
+independent services on a host remains future work. Current acceptance is tracked in the
 [completion ledger](verification/platform-completion.md).
 
 The single-service production container provider and package-driven builds are
@@ -75,10 +75,9 @@ Factorio's rich world editor/preview, map/live players, setup and update views
 now use separate native HTML template assets declared by their extensions. Shared
 loading/composition helpers bind instance values through DOM properties; a static
 quality rule prevents capability controllers from embedding or parsing markup.
-Production Laravel recipes, ingress, real deployment/secret providers and
-database-aware backups are future product work; the factory does not register a
-production Laravel hosting option. Synthetic provider tests prove contracts and
-recovery behavior, rather than PHP execution or container isolation.
+The Laravel starter limits deployment to a fixed reviewed image and schema.
+External ingress, secret providers, coordinated deployments and external
+database recovery remain future work.
 
 ## Checked runtime vocabulary
 
@@ -259,10 +258,11 @@ The operation model must preserve that distinction and never automatically repla
 an uncertain migration. Secret changes must not leak through public manifests,
 job history, logs or audit metadata.
 
-This is a conformance requirement for the architecture, not a claim that a
-complete Laravel hosting product already exists. Validate the multi-service model
-using synthetic images and disposable storage before introducing a real hosting
-recipe.
+The registered Laravel image builds the empty schema before deployment.
+Only a fresh volume can install it. Restarts and clones check the existing
+schema and cannot run migrations. Web, queue and scheduler share one stop
+boundary and independent readiness signals. A deployment that needs to mutate
+an existing database still requires the operation model above.
 
 References: [Laravel deployment](https://laravel.com/docs/13.x/deployment),
 [queues](https://laravel.com/docs/13.x/queues) and

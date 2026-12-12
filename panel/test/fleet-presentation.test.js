@@ -9,10 +9,10 @@ import {serverCards} from '../public/fleet/cards.js';
 
 const service = {id:'a',game:'status-page',applicationName:'Status Page',applicationKind:'application',webProtocol:'http',address:'service.example.test:35000',name:'Service',state:'installed',manageUrl:'/servers/a/',hostId:'local',hostName:'Local',cpu:1,memoryGiB:2};
 test('reviewed presentation retains existing runtime fingerprints and never infers HTTP from TCP or application kind',()=>{
- const hashes={factorio:'a3dba839bc4a05710fedb82a4c57d1d18552184f3b9fc03d2f0066f85f557b2b',rust:'cbdc243b1f281bb0f370485b1098f1b05563f61da861202c0f6f5dba5e3ce8c8','status-page':'b6ccb081b976408e673d5d7378a9ac9fbe02a26135de22b55104e0ddb657a1f2'};
+ const hashes={laravel:'179543314d492454b80eba4e0fb8db6964cada678af3c7a24a3e284b1afa8892',factorio:'a3dba839bc4a05710fedb82a4c57d1d18552184f3b9fc03d2f0066f85f557b2b',rust:'cbdc243b1f281bb0f370485b1098f1b05563f61da861202c0f6f5dba5e3ce8c8','status-page':'b6ccb081b976408e673d5d7378a9ac9fbe02a26135de22b55104e0ddb657a1f2'};
  for(const module of registeredApplications()) {
   assert.equal(definitionFingerprint(module.definition),hashes[module.id]);
-  assert.equal(gameCatalog(module).webProtocol,module.id==='status-page'?'http':undefined);
+  assert.equal(gameCatalog(module).webProtocol,['status-page','laravel'].includes(module.id)?'http':undefined);
  }
  const module=selectedApplication('status-page');
  assert.equal(gameCatalog(module).creation.defaultPlayers,undefined);

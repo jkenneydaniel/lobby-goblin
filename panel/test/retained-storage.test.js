@@ -69,6 +69,25 @@ async function put(root, name, data) {
   await fs.mkdir(path.dirname(path.join(root, name)), {recursive: true});
   await fs.writeFile(path.join(root, name), data, {mode: 0o600});
 }
+test('Laravel retained recovery requires initialized storage and keeps its original application key', async t => {
+  const f = await fixture(t, 'laravel');
+  const inspect = () => runRetainedWorker(f.request, f.options);
+  assert.equal((await inspect()).recovery.ready, false);
+  await fs.unlink(path.join(f.source, 'data/initialize/fresh'));
+  assert.equal((await inspect()).recovery.ready, false);
+  await put(f.source, 'data/content/database.sqlite', 'synthetic database');
+  const inspected = await inspect();
+  assert.equal(inspected.recovery.ready, true);
+  await runRetainedWorker({
+    ...f.request, ...f.next, sourceId, action: 'copy', nonce,
+    fingerprint: inspected.fingerprint,
+  }, f.options);
+  const key = root => fs.readFile(path.join(root, 'data/instance.key'));
+  assert.ok((await key(f.instance)).equals(await key(f.source)));
+  assert.deepEqual(await fs.readdir(path.join(f.instance, 'data/initialize')), []);
+  await fs.unlink(path.join(f.source, 'data/instance.key'));
+  assert.equal((await inspect()).recovery.ready, false);
+});
 test('Factorio recovery copies worlds, mods, backups and presets with fresh control state and credentials', async (t) => {
   const f = await fixture(t);
   for (const [name, data] of Object.entries({

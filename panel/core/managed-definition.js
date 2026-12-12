@@ -76,7 +76,11 @@ function declaration(definition) {
     'The managed-game-v1 host profile currently requires amd64 images.',
   );
   assert(
-    exact(data.storage, ['dataTarget', 'backupDirectory']) &&
+    exact(data.storage, [
+      'dataTarget',
+      'backupDirectory',
+      ...(service.profile === 'managed-container-v1' ? ['privateInstance'] : []),
+    ]) &&
       exact(data.catalog, [
         'version',
         'cpu',

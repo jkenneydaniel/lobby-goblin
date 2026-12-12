@@ -45,7 +45,7 @@ test('compatible release bundles contain an importable core/module runtime and p
     for(const name of ['panel/core/mod-library.js','panel/core/mod-downloads.js','panel/core/mod-store.js','panel/applications/factorio/mod-library.js','panel/applications/factorio/mod-catalog.js','panel/applications/rust/mod-library.js','panel/applications/rust/mod-catalog.js','panel/public/mod-library.js','panel/public/mod-library.css'])assert.ok(files.has(name),'Missing mod library runtime: '+name);
     for(const name of ['panel/agent-options.js','panel/health.js','panel/fleet/agent-identity.js','panel/fleet/agent-connection.js','panel/https.js','panel/host-install.js','panel/host-agent-control.js','panel/fleet/hosts.js','panel/fleet/agent-web.js','panel/fleet/host-compose.js','panel/fleet/host-setup.js','panel/fleet/ssh.js','panel/fleet/bootstrap-docker.js','panel/fleet/agent-update.js','panel/fleet/agent-update-worker.js','panel/public/fleet/hosts.js'])assert.ok(files.has(name),'Missing host-agent runtime: '+name);
     for(const name of ['panel/quality/package.json','panel/quality/package-lock.json','panel/quality/check.mjs','panel/quality/tsconfig.json','panel/quality/contract-probes.js'])assert.ok(files.has(name),'Missing developer quality tooling in source bundle: '+name);
-    for (const id of ['factorio', 'rust', 'status-page']) {
+    for (const id of ['factorio', 'rust', 'status-page', 'laravel']) {
       const name = 'panel/applications/' + id + '/fleet.json';
       assert.deepEqual(files.get(name), await fs.readFile(path.join(source, name)));
     }
@@ -74,6 +74,8 @@ test('compatible release bundles contain an importable core/module runtime and p
       for(const command of ['describe','runtime-describe']){const described=await run(process.execPath,['tools/factorio-image.mjs',command],{cwd:complete,timeout:5000});assert.match(JSON.parse(described.stdout).image,/ghcr.io\/jkenneydaniel\/factorio-server:/);}
       const catalogue=await run(process.execPath,['tools/application-images.mjs','matrix'],{cwd:complete,timeout:5000});
       assert.ok(JSON.parse(catalogue.stdout).include.some(recipe=>recipe.key==='status-page/server'));
+      assert.ok(files.has('panel/applications/laravel/images/health.php.html'));
+      await run(process.execPath,['tools/application-images.mjs','check','laravel/server'],{cwd:complete,env:childEnv,timeout:15000});
       assert.ok(JSON.parse(catalogue.stdout).include.some(recipe=>recipe.key==='shared/steamcmd/runtime'));
       // Resolve the actual native entrypoint's complete import graph in the
       // extracted layout, intercepting its first engine call before any Docker

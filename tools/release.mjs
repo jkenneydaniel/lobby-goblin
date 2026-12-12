@@ -45,7 +45,7 @@ async function walk(relative=''){
     if(!entry.isFile())throw new Error('Unexpected source entry: '+file);
     if(file.startsWith('tools/')&&!['tools/release.mjs','tools/factorio-image.mjs','tools/application-images.mjs'].includes(file))continue;
     const name=installationPath(file);
-    if(!exact.has(name)&&!/(?:\.(?:js|mjs|json|lua|html|css|md|yml|yaml|py|ini|sh)|\/Dockerfile|\/LICENSE|\/\.dockerignore)$/.test(file))throw new Error('Unexpected source file type: '+file);
+    if(!exact.has(name)&&!/(?:\.(?:js|mjs|json|lua|html|css|md|yml|yaml|py|ini|sh)|\/Dockerfile|\/LICENSE|\/\.dockerignore)$/.test(name))throw new Error('Unexpected source file type: '+file);
     const data=await fs.readFile(path.join(root,file));
     if(data.includes(0))throw new Error('Binary source file: '+file);
     const text=data.toString('utf8');
