@@ -262,7 +262,12 @@ export function createFleetScreens({
             const details = ctx.root.querySelector(
               `[data-server-details="${CSS.escape(item.manageUrl)}"]`,
             );
-            if (details) details.open = true;
+            if (details) {
+              details.open = true;
+              // Give the keyboard user the same Escape path as a manual open.
+              if (document.activeElement === copy)
+                details.querySelector('summary').focus();
+            }
             error(
               'Clipboard unavailable. Select and copy the address shown ' +
                 (details ? 'in the server details.' : 'on the server card.'),
