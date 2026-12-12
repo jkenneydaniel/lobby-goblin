@@ -6,7 +6,8 @@ import {validateManagedBinding} from './managed-bindings.js';
 import {softwareWorkerDeclaration} from './software-worker-policy.js';
 import {runtimeOption} from './runtime-option.js';
 
-export function creationSeedRange(creation) {
+export function creationSeedRange(creation, kind = 'game') {
+  if (kind !== 'game' || creation.seed === false) return null;
   const range = creation.seed === undefined ? {min: 1, max: 0xffffffff} : creation.seed;
   assert(
     range && typeof range === 'object' && !Array.isArray(range) &&
@@ -26,6 +27,7 @@ export function validateManagedGame(module) {
       module.name.length > 0,
     'Invalid managed game identity.',
   );
+  const kind = module.definition?.kind || 'game';
   const managed = module.managed,
     creation = managed?.catalog?.creation;
   assert(managed?.version === 1, 'Unsupported managed-game contract.');
@@ -106,15 +108,22 @@ export function validateManagedGame(module) {
       creation.minMemoryGiB >= 1 &&
       Number.isInteger(creation.maxMemoryGiB) &&
       creation.maxMemoryGiB >= creation.minMemoryGiB &&
-      Number.isInteger(creation.maxPlayers) &&
-      creation.maxPlayers >= 1 &&
-      Number.isInteger(creation.defaultPlayers) &&
-      creation.defaultPlayers >= 1 &&
-      creation.defaultPlayers <= creation.maxPlayers &&
       Array.isArray(creation.fields),
     'Invalid game creation policy.',
   );
-  creationSeedRange(creation);
+  // Older HTTP packages carry placeholder player limits in their pinned
+  // definitions. Validate those if present without requiring new ones.
+  if (kind === 'game' || creation.maxPlayers !== undefined || creation.defaultPlayers !== undefined)
+    assert(
+      Number.isInteger(creation.maxPlayers) &&
+        creation.maxPlayers >= 1 &&
+        Number.isInteger(creation.defaultPlayers) &&
+        creation.defaultPlayers >= 1 &&
+        creation.defaultPlayers <= creation.maxPlayers,
+      'Invalid game creation policy.',
+    );
+  assert(kind === 'game' || creation.seed === undefined, 'Only games can declare a world seed.');
+  creationSeedRange(creation, kind);
   for (const field of creation.fields)
     assert(
       /^[a-z][A-Za-z0-9]*$/.test(field.key) &&
@@ -201,14 +210,19 @@ export function validateManagedGame(module) {
 }
 
 export function gameCatalog(module) {
-  validateManagedGame(module);
+  const catalog = structuredClone(validateManagedGame(module).catalog);
+  const kind = module.definition?.kind || 'game';
+  if (kind !== 'game') {
+    delete catalog.creation.defaultPlayers;
+    delete catalog.creation.maxPlayers;
+  }
   return {
     id: module.id,
     name: module.name,
-    kind: module.definition?.kind || 'game',
+    kind,
     ...fleetPresentation(module),
     ...(module.managed.runtime?{softwareModes:[module.managed.software?.mode || 'image',module.managed.runtime.key || 'runtime'],runtimeImage:module.managed.runtime.imagePolicy.defaultImage,...(module.managed.runtime.key?{runtimeKey:module.managed.runtime.key,runtimeLabel:module.managed.runtime.label || 'Managed installation',defaultSoftwareMode:module.managed.software?.mode || 'image'}:{})}:{}),
-    ...structuredClone(module.managed.catalog),
+    ...catalog,
   };
 }
 
@@ -233,7 +247,8 @@ export function validateResourceLimits({cpu, memoryGiB}, module, status = 400) {
 }
 
 export function validateManagedCreation(input, module) {
-  const game = gameCatalog(module),
+  const kind = module.definition?.kind || 'game';
+  const game = validateManagedGame(module).catalog,
     policy = game.creation;
   assert(input.game === module.id, 'Choose a supported game.');
   assert(
@@ -247,21 +262,24 @@ export function validateManagedCreation(input, module) {
     cpu: Number(input.cpu ?? game.cpu),
     memoryGiB: Number(input.memoryGiB ?? game.memoryGiB),
   }, module);
-  const seedRange=creationSeedRange(policy);
-  const seed =
-    input.seed === '' || input.seed == null ? null : Number(input.seed);
-  assert(
-    seed === null ||
-      (Number.isInteger(seed) && seed >= seedRange.min && seed <= seedRange.max),
-    `Seed must be ${seedRange.min}–${seedRange.max}, or blank for a new random seed.`,
-  );
-  const maxPlayers = Number(input.maxPlayers ?? policy.defaultPlayers);
-  assert(
-    Number.isInteger(maxPlayers) &&
-      maxPlayers >= 1 &&
-      maxPlayers <= policy.maxPlayers,
-    'Player limit is outside the supported range.',
-  );
+  const seedRange = creationSeedRange(policy, kind);
+  const gameFields = {};
+  if (seedRange) {
+    const seed = input.seed === '' || input.seed == null ? null : Number(input.seed);
+    assert(
+      seed === null || (Number.isInteger(seed) && seed >= seedRange.min && seed <= seedRange.max),
+      `Seed must be ${seedRange.min}–${seedRange.max}, or blank for a new random seed.`,
+    );
+    gameFields.seed = seed;
+  }
+  if (kind === 'game') {
+    const maxPlayers = Number(input.maxPlayers ?? policy.defaultPlayers);
+    assert(
+      Number.isInteger(maxPlayers) && maxPlayers >= 1 && maxPlayers <= policy.maxPlayers,
+      'Player limit is outside the supported range.',
+    );
+    gameFields.maxPlayers = maxPlayers;
+  }
   assert(
     input.snapshotId == null ||
       input.snapshotId === '' ||
@@ -291,9 +309,8 @@ export function validateManagedCreation(input, module) {
     name: input.name.trim(),
     cpu,
     memoryGiB,
-    seed,
     ...fields,
-    maxPlayers,
+    ...gameFields,
     snapshotId: input.snapshotId || null,
     autoStart: input.autoStart !== false,
   };

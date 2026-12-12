@@ -8,9 +8,8 @@ import {creationPreflight} from '../core/creation-preflight.js';
 import {publicSoftwareDelivery} from '../core/software-delivery.js';
 import {brokerSocket,brokerToken} from '../core/broker-client.js';
 import fs from 'node:fs/promises';import path from 'node:path';import crypto from 'node:crypto';
-import {assert,readJSON,writeJSON,sleep} from '../common.js';import {validId,labels,resources,validateCreation} from './catalog.js';
-import {registeredApplications} from '../applications/index.js';
-import {gameCatalog,validateManagedGame} from '../core/managed-game.js';
+import {assert,readJSON,writeJSON,sleep} from '../common.js';import {validId,labels,resources,createCatalog,serverApplication,validateCreation} from './catalog.js';
+import {managedApplications} from '../applications/index.js';
 import {selectedRuntime} from '../core/runtime-option.js';
 import {verifySnapshot} from './snapshots.js';
 import {AuditLog} from '../core/audit.js';
@@ -21,12 +20,12 @@ import {dockerLimits,giB} from '../core/container-limits.js';
 import {validateServerLimits,resizeServer,inspectServerLimits,settleServerLimits} from './server-limits.js';
 const controllerMemoryGiB=1;
 export class FleetManager{
- constructor({docker,broker=null,brokerVolume,root='/fleet',library='/library',fleet,stateVolume,libraryVolume,image,hostContainer,address='localhost',bind='0.0.0.0',memoryBudgetGiB=16,portBase=35000,gameModules=registeredApplications()}){
+ constructor({docker,broker=null,brokerVolume,root='/fleet',library='/library',fleet,stateVolume,libraryVolume,image,hostContainer,address='localhost',bind='0.0.0.0',memoryBudgetGiB=16,portBase=35000,gameModules=managedApplications()}){
   assert(validId(fleet),'FLEET_ID must be a fresh 32-character lowercase hex ID.');assert(stateVolume===`lobby-goblin-fleet-${fleet}-state`&&libraryVolume===`lobby-goblin-fleet-${fleet}-library`,'Unexpected host-manager storage names.');
   assert(typeof image==='string'&&image.length>0,'The host manager image is required.');assert(/^[a-zA-Z0-9.-]+$/.test(address)&&['0.0.0.0','127.0.0.1'].includes(bind),'Invalid LAN address or bind setting.');assert(Number.isInteger(Number(memoryBudgetGiB))&&memoryBudgetGiB>=2&&memoryBudgetGiB<=128,'Memory budget must be 2–128 GiB.');assert(Number.isInteger(Number(portBase))&&portBase>=1024&&portBase<=64000,'Port base must be 1024–64000.');
-  this.modules=new Map(gameModules.map(module=>{validateManagedGame(module);return [module.id,module];}));
+  this.modules=new Map(gameModules.map(module=>[module.id,module]));
   assert(this.modules.size===gameModules.length,'Duplicate game module.');
-  this.catalog=Object.fromEntries(gameModules.map(module=>[module.id,gameCatalog(module)]));
+  this.catalog=createCatalog(gameModules);
   if(broker)assert(brokerVolume===`lobby-goblin-fleet-${fleet}-broker-transport`,'Invalid broker transport volume.');
   Object.assign(this,{docker,broker,brokerVolume,root,library,fleet,stateVolume,libraryVolume,image,hostContainer,address,bind,memoryBudgetGiB:Number(memoryBudgetGiB),portBase:Number(portBase)});this.retained=new RetainedStorage(this);this.active=null;this.settingsUpdating=false;this.queue=Promise.resolve();
  }
@@ -47,7 +46,19 @@ export class FleetManager{
  persist(state=this.state){const data=structuredClone(state);const next=this.queue.then(()=>this.repository.save(this.storageSnapshot,data));this.queue=next.catch(()=>{});return next;}
  server(id){assert(validId(id),'Invalid server.');const item=this.state.servers.find(s=>s.id===id);assert(item,'Server not found.',404);return item;}
  snapshot(id){assert(validId(id),'Invalid snapshot.');const item=this.state.snapshots.find(s=>s.id===id);assert(item,'Snapshot not found.',404);return item;}
- publicServer(item){const {controllerToken,rconPassword,software,...publicFields}=item,game=this.catalog[item.game];const bounds=game?.creation;return {...publicFields,...(software?{software:publicSoftwareDelivery(software)}:{}),...(bounds&&item.state==='installed'&&(!item.migration||item.migration.state==='complete')&&{resourceLimits:{minMemoryGiB:bounds.minMemoryGiB,maxMemoryGiB:bounds.maxMemoryGiB}}),applicationName:game?.name||item.game,applicationKind:game?.kind||'game',webProtocol:game?.webProtocol,address:`${this.address}:${item.gamePort}`,manageUrl:`/servers/${item.id}/`};}
+ publicServer(item){
+  const {controllerToken,rconPassword,software,...publicFields}=item;
+  const bounds=this.catalog[item.game]?.creation;
+  return {
+   ...publicFields,
+   ...(software?{software:publicSoftwareDelivery(software)}:{}),
+   ...(bounds&&item.state==='installed'&&(!item.migration||item.migration.state==='complete')&&{
+    resourceLimits:{minMemoryGiB:bounds.minMemoryGiB,maxMemoryGiB:bounds.maxMemoryGiB},
+   }),
+   ...serverApplication(item,this.catalog),
+   address:`${this.address}:${item.gamePort}`, manageUrl:`/servers/${item.id}/`,
+  };
+ }
  list(){return this.state.servers.filter(s=>s.state!=='removed').map(s=>this.publicServer(s));}
  removedServers(){return this.state.servers.filter(s=>s.state==='removed').map(({id,name,game,volume,created,removedAt,removalSnapshotId,storageDeletedAt,storageStatus,storageReview})=>({id,name,game,volume,created,removedAt,removalSnapshotId,storageDeletedAt,storageStatus,...(storageReview?{storageReview:((({identity:_identity,...review})=>review)(storageReview))}:{})}));}
  allocations(){return this.state.servers.filter(s=>s.state!=='removed').map(s=>({id:s.id,name:s.name,game:s.game,state:s.state,gameGiB:s.memoryGiB,controllerGiB:controllerMemoryGiB,totalGiB:s.memoryGiB+controllerMemoryGiB}));}
@@ -173,13 +184,30 @@ export class FleetManager{
   const runtime=selectedRuntime(managed,input);assert(!runtime?.controllerPrepared||this.broker,'Managed software preparation requires an updated brokered host.',409);
   const game={...defaults,...(runtime?{image:runtime.imagePolicy.defaultImage}:{}),...(recovery?{image:recovery.source.image}:{})};
   if(snapshot)assert(managed.snapshots.compatible(snapshot.image,game.image),'This snapshot requires a different game image.',409);
-  const seedRange=creationSeedRange(managed.catalog.creation);
-  const id=crypto.randomBytes(16).toString('hex'),ports=await this.allocatePorts(input.game),item={...input,id,...resources(this.fleet,id,input.game),...ports,seed:input.seed??crypto.randomInt(seedRange.min,seedRange.max+1),image:game.image,software:structuredClone(runtime?runtime.software:managed.software||{version:1,mode:'image'}),...(this.broker?{isolationVersion:1}:{}),...(recovery?{recoveredFrom:recovery.source.id}:{}),created:new Date().toISOString(),state:'creating',controllerToken:crypto.randomBytes(48).toString('hex'),rconPassword:crypto.randomBytes(48).toString('base64url')};this.state.servers.push(item);await this.stage(job,'Server storage and ports reserved.','allocated',{serverId:id,...(recovery?{sourceId:recovery.source.id}:{})});
+  const seedRange=creationSeedRange(managed.catalog.creation,game.kind);
+  if(seedRange && input.seed == null) input={...input,seed:crypto.randomInt(seedRange.min,seedRange.max+1)};
+  const id=crypto.randomBytes(16).toString('hex'),ports=await this.allocatePorts(input.game);
+  const credentials={controllerToken:crypto.randomBytes(48).toString('hex')};
+  if(game.kind==='game')credentials.rconPassword=crypto.randomBytes(48).toString('base64url');
+  const item={
+   ...input,id,...resources(this.fleet,id,input.game),...ports,...credentials,
+   image:game.image,software:structuredClone(runtime?runtime.software:managed.software||{version:1,mode:'image'}),
+   ...(this.broker?{isolationVersion:1}:{}),
+   ...(recovery?{recoveredFrom:recovery.source.id}:{}),
+   created:new Date().toISOString(),state:'creating',
+  };
+  this.state.servers.push(item);
+  await this.stage(job,'Server storage and ports reserved.','allocated',{serverId:id,...(recovery?{sourceId:recovery.source.id}:{})});
   try{
-   await this.stage(job,'Downloading the reviewed game image…');const resolved=await this.ensureImage(game.image,input.game);item.image=resolved.reference;await this.persist();
+   await this.stage(job,'Downloading the reviewed server image…');const resolved=await this.ensureImage(game.image,input.game);item.image=resolved.reference;await this.persist();
    if(this.broker)await this.broker.grant({id,game:item.game});
    await this.docker('POST','/volumes/create',{Name:item.volume,Labels:labels(this.fleet,id,input.game)});await this.ownedVolume(item.volume,id);
-   await this.stage(job,snapshot?'Verifying and cloning the snapshot…':'Preparing isolated server storage…');await this.helper(item,{...input,action:'provision',name:item.name,image:item.image,seed:item.seed,maxPlayers:item.maxPlayers,controllerToken:item.controllerToken,rconPassword:item.rconPassword,snapshotId:snapshot?.id,snapshotHash:snapshot?.manifestSha256,...(recovery?{retainedRecovery:{sourceId:recovery.source.id,nonce:recovery.nonce}}:{})},{write:true});
+   await this.stage(job,snapshot?'Verifying and cloning the snapshot…':'Preparing isolated server storage…');
+   await this.helper(item,{
+    ...input,...credentials,action:'provision',image:item.image,
+    snapshotId:snapshot?.id,snapshotHash:snapshot?.manifestSha256,
+    ...(recovery?{retainedRecovery:{sourceId:recovery.source.id,nonce:recovery.nonce}}:{}),
+   },{write:true});
    if(recovery){assert(await this.retained.available(recovery.source)===recovery.review.identity,'Source ownership changed. Inspect retained storage again.',409);await this.stage(job,'Copying retained data and verifying every copied file…');await this.retained.helper(recovery.source,{action:'copy',id,nonce:recovery.nonce,fingerprint:recovery.review.fingerprint,name:item.name,maxPlayers:item.maxPlayers,rconPassword:item.rconPassword},item);}
    await this.docker('POST','/networks/create',{Name:item.network,CheckDuplicate:true,Driver:'bridge',Labels:labels(this.fleet,id,input.game)});await this.ownedNetwork(item.network,id);
    const commonLabels=labels(this.fleet,id,input.game),target=managed.dataTarget;

@@ -153,6 +153,11 @@ test('definition registration rejects executable objects, accessors, sparse arra
     change(next);
     assert.throws(() => compile(next));
   }
+  for (const key of ['gamePort','softwareMode','controllerToken','hostId','requestId','submit']) {
+    const next = structuredClone(source);
+    next.services[0].configuration.catalog.creation.fields[0].key = key;
+    assert.throws(() => compile(next), /core instance fields/);
+  }
   const executable = structuredClone(source);
   executable.services[0].configuration.run = () => {};
   assert.throws(() => compile(executable), /JSON data/);

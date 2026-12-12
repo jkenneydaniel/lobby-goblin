@@ -84,7 +84,15 @@ test('the copyable app template loads through the existing registry and runs its
     import path from 'node:path';
     import {selectedApplication} from './applications/index.js';
     import {imageCatalogue,checkApplicationImage} from './core/application-image-build.js';
+    import {catalog,validateCreation} from './fleet/catalog.js';
     const app=selectedApplication('example-app');
+    const entry=catalog[app.id];
+    assert.equal(entry.webProtocol,'http');
+    assert.equal(entry.creation.defaultPlayers,undefined);
+    assert.equal(entry.updates,undefined);
+    const input=validateCreation({game:app.id,name:'Preview'});
+    assert.equal(Object.hasOwn(input,'seed'),false);
+    assert.equal(Object.hasOwn(input,'maxPlayers'),false);
     assert.equal(app.definition.services[0].profile,'managed-container-v1');
     assert.equal(app.web.extensions,undefined);
     const recipe=(await imageCatalogue(path.resolve('..'))).find(recipe=>recipe.key==='example-app/server');

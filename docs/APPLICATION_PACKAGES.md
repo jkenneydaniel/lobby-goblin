@@ -7,6 +7,7 @@ extensions belong in `panel/applications/<id>/`. Add the ID to the explicit
 ```text
 panel/applications/status-page/
   definition.json
+  fleet.json
   images.json
   images/
     image.json
@@ -26,6 +27,57 @@ publish its image or deploy it on an existing host.
 
 Start with the [small application guide and copyable template](ADDING_AN_APPLICATION.md)
 for a working package that needs no custom panel code.
+
+## Choosing a package boundary
+
+| Workload | Start with | What the package supplies |
+| --- | --- | --- |
+| Single HTTP process | Status Page or the copyable template | Image, health check, ports, typed public settings and a bounded data claim |
+| Game with save or protocol rules | Factorio, Rust or the Arena test package | A managed adapter for readiness, consistent saves, restore and any specialist screens |
+| Web app with workers and scheduled work | The `web-stack` test fixture | Process dependencies, per-role readiness, private configuration, deployment and backup contracts |
+
+The registry loads controllers separately from fleet provisioning. Only a
+validated `managed` adapter enters the creation catalogue, broker allowlist and
+provisioning image checks. A package selecting a managed profile must have that
+adapter. A controller-only fixture can load alongside the games without becoming
+a creation option.
+
+For a Laravel-style deployment, keep web, queue and scheduler readiness separate.
+Use `panel/test/fixtures/service-app-definition.json` and
+`panel/test/application-services.test.js` to exercise startup order, failure and
+recovery. Production hosting still needs a reviewed multi-service provider,
+private key and database bindings, an inspectable migration step, and a tested
+restore of consistent database and uploaded files.
+
+## Fleet display and release discovery
+
+An optional `fleet.json` next to `definition.json` supplies public presentation
+hints outside the installed runtime fingerprint. The panel uses its local
+package list to display both local and paired servers. The selected host owns
+its creation catalogue. Missing hints leave a generic icon and no release
+reader or public web link.
+
+```json
+{
+  "icon": "grid-dots",
+  "updates": {"view": "versions", "target": "settings/updates"}
+}
+```
+
+- Choose `server`, `grid-dots` or `shield-check` for the icon. A web application
+  may set `webProtocol` to `http` or `https` for its primary TCP port.
+- `updates.target` names a declared screen and optionally a subpage. The panel
+  appends this fragment to the existing scoped server path.
+- Declare `updates` only with a package-local `releases.js` default function
+  accepting `{fetcher, software}`. It runs on demand and returns public data.
+  Use the Factorio `versions` reader for the shape of stable, experimental and
+  verified version choices. Use the Rust `news` reader for announcements.
+  Discovery grants no install permissions. Keep provider URLs, validation and
+  compatibility rules in the package.
+- Games keep player bounds. Set `creation.seed` to `false` for a game without
+  generated worlds. Non-game packages omit player limits and seed policy.
+  Numeric custom fields must have unique keys outside the instance, port,
+  credential and form control names.
 
 ## Existing providers
 

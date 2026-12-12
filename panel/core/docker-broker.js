@@ -14,7 +14,7 @@ import {
 import {docker as dockerAPI} from './docker.js';
 import {ownedDocker} from './owned-docker.js';
 import {hostDockerPolicy} from './broker-policy.js';
-import {registeredApplications} from '../applications/index.js';
+import {managedApplications} from '../applications/index.js';
 import {resources, validId} from './instance.js';
 import {containerLimitUpdate, giB} from './container-limits.js';
 import {AuditLog} from './audit.js';
@@ -92,7 +92,7 @@ export async function startDockerBroker({
   docker = dockerAPI,
   root = env.BROKER_STATE || '/broker-state',
   transport = env.BROKER_TRANSPORT || '/broker-transport',
-  modules = registeredApplications(),
+  modules = managedApplications(),
   runtimeImage,
 } = {}) {
   const fleet = env.FLEET_ID,

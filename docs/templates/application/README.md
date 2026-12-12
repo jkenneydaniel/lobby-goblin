@@ -8,6 +8,7 @@ no custom panel code. It is deliberately absent from the application registry.
 Files to customize:
 
 - `definition.json`: identity, image policy, ports, resources and JSON settings.
+- `fleet.json` opts in to a public HTTP link. Remove it for a private service.
 - `images.json`: explicit build files, source checks and native acceptance.
 - `images/image.json`: registry/tag/platform and pinned base image.
 - `images/Dockerfile`: matching labels, non-root user, health and shutdown.

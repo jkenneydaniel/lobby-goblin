@@ -1,6 +1,7 @@
 import {slicePage, listPageControls} from '../shared/list-pages.js';
 import {escapeHTML as esc} from '../shared/view.js';
 import {
+  applicationName,
   serverCards,
   serverTable,
   serverStatus,
@@ -11,11 +12,7 @@ import {icon} from '../icons.js';
 
 // Presentation only: use the session-scoped model, never fetch more resources.
 export function selectServers(snapshot, filters) {
-  const applicationName = (item) =>
-      item.applicationName ||
-      snapshot.games.find((game) => game.id === item.game)?.name ||
-      item.game,
-    query = filters.search.trim().toLocaleLowerCase(),
+  const query = filters.search.trim().toLocaleLowerCase(),
     servers = snapshot.servers.filter(
       (item) =>
         (!filters.application || item.game === filters.application) &&
@@ -27,7 +24,7 @@ export function selectServers(snapshot, filters) {
           [
             item.name,
             item.game,
-            applicationName(item),
+            applicationName(snapshot, item),
             item.game.replaceAll('-', ' '),
             item.hostName,
             item.address,
@@ -81,14 +78,13 @@ export function selectServers(snapshot, filters) {
 }
 
 export function serverCollection(snapshot, admin, filters) {
-  const applicationName = (item) =>
-      item.applicationName ||
-      snapshot.games.find((game) => game.id === item.game)?.name ||
-      item.game,
-    servers = selectServers(snapshot, filters),
+  const servers = selectServers(snapshot, filters),
     visible = slicePage(servers, filters.page),
     applications = new Map(
-      snapshot.servers.map((item) => [item.game, applicationName(item)]),
+      snapshot.servers.map((item) => [
+        item.game,
+        applicationName(snapshot, item),
+      ]),
     ),
     hosts = new Map(
       snapshot.servers

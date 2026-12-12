@@ -1,7 +1,7 @@
 import {assert} from '../../common.js';
 import {boundedJSON} from '../../core/release-fetch.js';
 
-export async function rustReleases({fetcher}) {
+export default async function rustReleases({fetcher}) {
   const data = await boundedJSON(
     fetcher,
     'https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=252490&count=6&maxlength=2000&feeds=steam_community_announcements',

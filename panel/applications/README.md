@@ -7,6 +7,8 @@ sources, tests and build declarations. Register its ID in
 ```text
 applications/example/
   definition.json       Docker/runtime configuration and supported capabilities
+  fleet.json            Optional fleet icon, public web protocol and update screen
+  releases.js           Optional release reader paired with the update screen
   presentation.json     Shared screens and declared custom extensions
   index.js              Optional adapter for specialized runtime behavior
   images.json           Package image recipes and checks
@@ -71,9 +73,9 @@ when separating existing features. See [server access](../../docs/ACCESS.md).
 
 ## Adding support
 
-1. Add the package's definition and presentation.
-2. Export its adapter from `index.js`, selecting shared runtime behavior where
-   available and implementing only the application-specific differences.
+1. Add the definition and any custom presentation. The managed container profile generates standard screens.
+2. Use the shared container adapter when it fits. Export a specialized adapter
+   from `index.js` only for package-specific runtime behavior.
 3. Add its ID to `registry.json`. Image metadata is derived from the registered
    definitions; there is no second image registry to edit.
 4. Check registration, permissions, normal screens and any custom extensions in

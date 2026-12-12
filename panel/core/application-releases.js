@@ -54,10 +54,8 @@ export class ApplicationReleases {
         // Failures are also cached, preventing every poll from hitting upstream.
         this.cache.set(key, {at: this.now(), value: result});
         return result;
-      } finally {
-        this.pending.delete(key);
       }
-    })();
+    })().finally(() => this.pending.delete(key));
     this.pending.set(key, pending);
     return pending;
   }

@@ -52,6 +52,13 @@ test('administrator can enable release checks, choose a channel, and recover fro
 test('server creation follows package seed bounds without narrowing Factorio',async({page})=>{
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.context().route('**/*',route=>new URL(route.request().url()).origin===origins.fleet?route.continue():route.abort());
+  await page.route('**/api/catalog', async route => {
+    const data=await (await route.fetch()).json();
+    const sample=structuredClone(data.games[0]);
+    sample.id='arena';sample.name='Arena';sample.creation.seed=false;
+    data.games.push(sample);
+    return route.fulfill({json:data});
+  });
   await page.goto(origins.fleet);await page.getByLabel('Username',{exact:true}).fill('Preview');
   await page.getByLabel('Password',{exact:true}).fill('isolated-panel-preview-password');
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
@@ -63,7 +70,19 @@ test('server creation follows package seed bounds without narrowing Factorio',as
   await expect(seed).toHaveAttribute('max','2147483647');
   expect(await seed.evaluate(input=>input.validity.rangeOverflow)).toBe(true);
   await seed.fill('2147483647');expect(await seed.evaluate(input=>input.checkValidity())).toBe(true);
+  await form.locator('[name=game]').selectOption('arena');
+  await expect(seed).toBeHidden();
+  await expect(seed).toBeDisabled();
+  await expect(form.locator('[name=maxPlayers]')).toBeEnabled();
+  await form.locator('[name=game]').selectOption('status-page');
+  await expect(form.locator('[name=maxPlayers]')).toBeHidden();
+  const fields = await form.evaluate(form=>[...new FormData(form).keys()]);
+  expect(fields).not.toContain('maxPlayers');
+  expect(fields).not.toContain('seed');
+  await expect(form.locator('[name=maxPlayers]')).toBeDisabled();
+  await expect(seed).toBeDisabled();
   await form.locator('[name=game]').selectOption('factorio');
+  await expect(seed).toBeEnabled();
   await expect(seed).toHaveAttribute('max','4294967295');await seed.fill('4294967295');
   expect(await seed.evaluate(input=>input.checkValidity())).toBe(true);expect(errors).toEqual([]);
 });

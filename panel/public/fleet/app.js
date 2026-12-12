@@ -192,7 +192,6 @@ const creation = createServerDialog({
     model.trackJob(hostId, job.id);
     return refresh();
   },
-  onCatalog: (games) => model.setGames(games),
 });
 const screenRouter = createScreenRouter({
   factories: createFleetScreens({

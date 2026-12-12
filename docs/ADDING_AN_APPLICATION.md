@@ -33,6 +33,12 @@ Add the package ID once to `panel/applications/registry.json`. Do not add an
 checks stay under its own directory. The `images.json` file explicitly lists the
 files allowed into the image build context; add any new image source there.
 
+The example uses `fleet.json` to offer **Open application** on its public HTTP
+port. Remove this file for a service without a browser endpoint. Selecting
+`https` requires the application to serve TLS itself. The hint never configures
+the listener or changes access. The template needs no player limits, game
+credentials or random seed.
+
 ## Check before publishing
 
 With the repository's Node 24+ development dependencies installed:

@@ -30,10 +30,10 @@ export async function publishSnapshot({
   await fs.mkdir(content);
   try {
     const metadata=await adapter.collect({backup, content, temporary, record})||{};
-    const seedRange=creationSeedRange(module.managed.catalog.creation);
+    const seedRange=creationSeedRange(module.managed.catalog.creation, module.definition?.kind);
     assert(
       metadata && Object.keys(metadata).every(key => ['software', 'seed'].includes(key)) &&
-        (metadata.seed === undefined || Number.isInteger(metadata.seed) &&
+        (metadata.seed === undefined || seedRange && Number.isInteger(metadata.seed) &&
           metadata.seed >= seedRange.min && metadata.seed <= seedRange.max),
       'Invalid snapshot metadata.',
     );

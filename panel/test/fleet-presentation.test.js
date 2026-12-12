@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {registeredApplications, selectedApplication} from '../applications/index.js';
-import {fleetPresentation} from '../applications/fleet-presentation.js';
+import {checkFleetPresentation, fleetPresentation} from '../applications/fleet-presentation.js';
 import {definitionFingerprint} from '../core/application-services.js';
 import {gameCatalog} from '../core/managed-game.js';
 import {applicationURL, applicationLink} from '../public/fleet/application-link.js';
@@ -15,9 +15,24 @@ test('reviewed presentation retains existing runtime fingerprints and never infe
   assert.equal(gameCatalog(module).webProtocol,module.id==='status-page'?'http':undefined);
  }
  const module=selectedApplication('status-page');
+ assert.equal(gameCatalog(module).creation.defaultPlayers,undefined);
+ assert.equal(gameCatalog(module).creation.maxPlayers,undefined);
+ assert.equal(module.managed.catalog.creation.defaultPlayers,1);
  assert.deepEqual(fleetPresentation({...module,id:'unknown-application'}),{});
  assert.throws(()=>fleetPresentation({...module,definition:{...module.definition,kind:'game'}}),/presentation/);
  assert.throws(()=>fleetPresentation({...module,managed:{...module.managed,ports:[{key:'gamePort',protocol:'udp'}]}}),/presentation/);
+});
+test('only checked package screens and known fleet hints can drive navigation',()=>{
+ const factorio=selectedApplication('factorio');
+ assert.deepEqual(gameCatalog(factorio).updates,{view:'versions',target:'settings/updates'});
+ assert.equal(gameCatalog(selectedApplication('rust')).updates.target,'software');
+ assert.ok(Object.isFrozen(factorio.fleet.updates));
+ for(const invalid of [
+  null, [], {icon:'arbitrary'}, {webProtocol:'http'}, {other:true},
+  {updates:{view:'news',target:'missing'}}, {updates:{view:'unknown',target:'settings'}},
+  {updates:{view:'versions',target:'settings/../access'}},
+  {updates:{view:'news',target:'settings',url:'https://example.test'}},
+ ])assert.throws(()=>checkFleetPresentation(factorio.definition,invalid),/presentation/);
 });
 test('public links accept only explicit HTTP(S) host and allocated port destinations',()=>{
  assert.equal(applicationURL(service),'http://service.example.test:35000/');

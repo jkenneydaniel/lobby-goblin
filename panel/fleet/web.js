@@ -1,4 +1,4 @@
-import {fleetPresentation} from '../applications/fleet-presentation.js';
+import {serverApplication} from './catalog.js';
 import {requireAdmin} from '../auth.js';
 import {AuditLog} from '../core/audit.js';
 import {fleetAssets} from './web-assets.js';
@@ -10,9 +10,10 @@ import {remoteGateway} from './agent-web.js';
 export async function startFleetWeb({env=process.env,port=Number(env.PORT||8080),hostname='0.0.0.0'}={}){
  const auth=env.AUTH_DIR||'/web-state/auth',file=env.CONTROLLER_TOKEN_FILE||'/web-state/secrets/controller-token',token=(await fs.readFile(file,'utf8')).trim(),controller=env.CONTROLLER_URL||'http://fleet-controller:8091';
  const audit=new AuditLog(auth);
- const accounts=new Accounts(auth,{permissionCatalog:Object.assign({},...registeredApplications().map(permissionCatalogFor))}),sessions=new Map(),children=new Map();
- accounts.deletionRecords=async(user,snapshot)=>(await Promise.all(registeredApplications().map(module=>module.web.accountDeletionRecords?.(accounts,user,snapshot)||[]))).flat();
- accounts.onDelete=async(user,snapshot)=>{for(const module of registeredApplications())await module.web.deleteAccountData?.(accounts,user,snapshot);};
+ const applications=registeredApplications();
+ const accounts=new Accounts(auth,{permissionCatalog:Object.assign({},...applications.map(permissionCatalogFor))}),sessions=new Map(),children=new Map();
+ accounts.deletionRecords=async(user,snapshot)=>(await Promise.all(applications.map(module=>module.web.accountDeletionRecords?.(accounts,user,snapshot)||[]))).flat();
+ accounts.onDelete=async(user,snapshot)=>{for(const module of applications)await module.web.deleteAccountData?.(accounts,user,snapshot);};
  async function read(route){const response=await fetch(controller+route,{headers:{authorization:'Bearer '+token},signal:AbortSignal.timeout(5000)});assert(response.ok,'The host is unavailable.',502);return response.json();}
  async function accessResources(){
   const {hosts}=await read('/hosts'),resources=[];
@@ -30,7 +31,16 @@ export async function startFleetWeb({env=process.env,port=Number(env.PORT||8080)
     const servers=[];
     for(const scope of Object.keys(user.grants||{}).slice(0,64)){
      if(scope==='standalone'||!validScope(scope)||!user.grants[scope].includes('server.view'))continue;
-     try{const item=await read(scope),application=registeredApplications().find(module=>module.id===item.game);if(item.state!=='removed')servers.push({id:item.id,name:item.name,game:item.game,applicationName:application?.name||item.applicationName||item.game,applicationKind:application?.definition?.kind||'game',...fleetPresentation(application),state:item.state,address:item.address,manageUrl:scope+'/'});}catch{}
+     try {
+      const item=await read(scope);
+      if(item.state==='removed')continue;
+      servers.push({
+       id:item.id, name:item.name, game:item.game, ...serverApplication(item),
+       state:item.state, address:item.address, manageUrl:scope+'/',
+      });
+     } catch {
+      // One unreachable assignment must not hide the others.
+     }
     }
     json(res,200,{servers});return true;
    }

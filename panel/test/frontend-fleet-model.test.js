@@ -33,11 +33,13 @@ test('assigned-server loading does not request host administration, snapshots or
   const principal={role:'member'};const scoped=createFleetModel({getSession:()=>principal,request:async route=>{seen.push(route);return {servers:[{id:'assigned'}]};}});
   await scoped.refresh();assert.deepEqual(seen,['/assigned-servers']);assert.equal(scoped.snapshot.assigned,true);assert.equal(scoped.snapshot.servers[0].id,'assigned');
 });
-test('fleet catalogue updates survive an in-flight statistics refresh',async()=>{
+test('the panel catalogue supplies local release controls even for older remote agents',async()=>{
   const stats=deferred(),principal={role:'admin'};
-  const model=createFleetModel({getSession:()=>principal,request:async route=>route==='/hosts'?{hosts:[{id:'one',local:true,connected:true}]}:route==='/servers'?{servers:[{id:'server',state:'installed'}]}:route==='/snapshots'?{snapshots:[]}:{jobs:[],active:null},fetchStatus:()=>stats.promise});
-  const pending=model.refresh();await new Promise(resolve=>setImmediate(resolve));model.setGames([{id:'arena'}]);stats.resolve({ready:true});await pending;
-  assert.deepEqual(model.snapshot.games,[{id:'arena'}]);
+  const model=createFleetModel({getSession:()=>principal,request:async route=>route==='/hosts'?{applications:[{id:'arena',kind:'game',updates:{view:'news',target:'arena'}}],hosts:[{id:'one',local:false,connected:true}]}:route.endsWith('/servers')?{servers:[{id:'server',game:'arena',state:'installed',updates:{target:'foreign'}},{id:'unknown',game:'unknown',state:'installed',updates:{target:'foreign'}}]}:route.endsWith('/snapshots')?{snapshots:[]}:{jobs:[],active:null},fetchStatus:()=>stats.promise});
+  const pending=model.refresh();await new Promise(resolve=>setImmediate(resolve));stats.resolve({ready:true});await pending;
+  assert.equal(model.snapshot.games[0].id,'arena');
+  assert.equal(model.snapshot.servers[0].updates.target,'arena');
+  assert.equal(model.snapshot.servers[1].updates,undefined);
 });
 test('replaceable event scopes preserve immediate event prevention and remove all callbacks on disposal',async()=>{
   const target=new EventTarget(),errors=[];let calls=0;
