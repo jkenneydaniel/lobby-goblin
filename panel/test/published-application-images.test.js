@@ -54,7 +54,7 @@ test('release admission accepts all package defaults and retains the extra Facto
   });
   assert.deepEqual(
     images.map((image) => image.id),
-    ['factorio', 'rust', 'status-page', runtimeImagePolicy.defaultImage],
+    ['factorio', 'rust', 'status-page', 'laravel', runtimeImagePolicy.defaultImage],
   );
   assert.deepEqual(calls, [
     ...registeredApplications().map(

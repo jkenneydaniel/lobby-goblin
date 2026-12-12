@@ -10,11 +10,12 @@ This is an early alpha for trusted administrators. The repository is
 | Factorio | Worlds and saves, map previews, players, settings, backups and recovery, live mod library, guided setup, reviewed updates |
 | Rust | Status, lifecycle, players, logs, settings, Carbon / Oxide / uMod, live plugin library, complete backups and verification |
 | Status Page | Single-container HTTP application, typed settings, lifecycle, logs and bounded stopped-data backups/cloning |
+| [Laravel](panel/applications/laravel/README.md) | Fixed Laravel 13 starter with Apache, SQLite, scheduled jobs, a queue worker and stopped snapshots |
 
 See the [support and capability matrix](docs/SUPPORT.md) for implemented packages,
 recorded acceptance, architecture limits and planned game/application support.
-Laravel, Magento, Varnish and additional games are discovery targets; they are
-not registered hosting options.
+The Laravel starter requires its separately published image. Magento, Varnish
+and additional games remain discovery targets.
 
 ## Install
 

@@ -174,7 +174,7 @@ test('production dispatch remains closed and Minecraft is not registered', async
       new URL('../applications/registry.json', import.meta.url),
     ),
   );
-  assert.deepEqual(registry, ['factorio', 'rust', 'status-page']);
+  assert.deepEqual(registry, ['factorio', 'rust', 'status-page', 'laravel']);
 });
 test('management binding uses only its explicit private slot', () => {
   assert.equal(

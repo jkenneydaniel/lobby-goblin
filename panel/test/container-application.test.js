@@ -12,11 +12,18 @@ import {publishSnapshot, cloneSnapshot} from '../fleet/snapshots.js';
 import {validateManagedCreation} from '../core/managed-game.js';
 import {runWorker} from '../fleet/worker.js';
 
-test('a data-only package uses real shared provisioning, controller, settings, backups and snapshot cloning', async (t) => {
+for (const application of ['status-page', 'laravel'])
+  test(
+    application +
+      ' uses real shared provisioning, controller, settings, backups and snapshot cloning',
+    (t) => exerciseContainer(t, application),
+  );
+
+async function exerciseContainer(t, application) {
   const root = await fs.realpath(
     await fs.mkdtemp(path.join(os.tmpdir(), 'container-app-')),
   );
-  const f = await containerFixture(root);
+  const f = await containerFixture(root, {application});
   t.after(async () => {
     await f.close();
     await fs.rm(root, {recursive: true, force: true});
@@ -79,9 +86,30 @@ test('a data-only package uses real shared provisioning, controller, settings, b
   );
   assert.equal((await job('backup')).state, 'failed');
   assert.equal((await job('stop', {confirm: true})).state, 'succeeded');
-  await fs.mkdir(path.join(f.instance, 'data/nested'));
+  const data = application === 'laravel' ? 'data/content' : 'data';
+  const key = (instance) =>
+    fs.readFile(path.join(instance, 'data/instance.key'));
+  if (application === 'laravel') {
+    assert.equal((await job('backup')).state, 'failed', 'Missing database');
+    assert.equal((await key(f.instance)).length, 32);
+    await fs.writeFile(
+      path.join(f.instance, data, 'database.sqlite'),
+      'Fixture database contents',
+    );
+    assert.equal(
+      (await job('backup')).state,
+      'failed',
+      'Initialization is pending',
+    );
+    await fs.unlink(path.join(f.instance, 'data/initialize/fresh'));
+    const alias = path.join(f.instance, data, 'key-alias');
+    await fs.link(path.join(f.instance, 'data/instance.key'), alias);
+    assert.equal((await job('backup')).state, 'failed', 'Private key alias');
+    await fs.unlink(alias);
+  }
+  await fs.mkdir(path.join(f.instance, data, 'nested'));
   await fs.writeFile(
-    path.join(f.instance, 'data/nested/sentinel.txt'),
+    path.join(f.instance, data, 'nested/sentinel.txt'),
     'preserved application data',
   );
   const backup = await job('backup');
@@ -98,7 +126,7 @@ test('a data-only package uses real shared provisioning, controller, settings, b
   const published = await publishSnapshot({
     library,
     backup: archive,
-    record: {id, sourceId: 'b'.repeat(32), game: 'status-page', image},
+    record: {id, sourceId: 'b'.repeat(32), game: application, image},
     module: f.module,
   });
   const clone = path.join(root, 'clone');
@@ -108,7 +136,7 @@ test('a data-only package uses real shared provisioning, controller, settings, b
       action: 'provision',
       fleet: 'a'.repeat(32),
       id: 'd'.repeat(32),
-      game: 'status-page',
+      game: application,
       controllerToken: 'fresh-token',
       snapshotId: id,
       snapshotHash: published.manifestSha256,
@@ -116,18 +144,34 @@ test('a data-only package uses real shared provisioning, controller, settings, b
     },
     {instance: clone, library},
   );
+  if (application === 'laravel') {
+    const original = await key(f.instance);
+    assert.ok(!original.equals(await key(clone)));
+    assert.ok(!(await fs.readFile(archive)).includes(original));
+    assert.equal(
+      await fs.readFile(path.join(clone, data, 'database.sqlite'), 'utf8'),
+      'Fixture database contents',
+    );
+    await assert.rejects(fs.stat(path.join(clone, 'data/initialize')), {
+      code: 'ENOENT',
+    });
+    assert.equal(
+      (await fs.stat(path.join(clone, 'data/instance.key'))).mode & 0o777,
+      0o640,
+    );
+  }
   assert.equal(
     JSON.parse(
-      await fs.readFile(path.join(clone, 'data/settings.json'), 'utf8'),
+      await fs.readFile(path.join(clone, data, 'settings.json'), 'utf8'),
     ).title,
     'Changed page',
   );
   assert.equal(
-    (await fs.stat(path.join(clone, 'data/nested/sentinel.txt'))).mode & 0o777,
+    (await fs.stat(path.join(clone, data, 'nested/sentinel.txt'))).mode & 0o777,
     0o660,
   );
   assert.equal(
-    await fs.readFile(path.join(clone, 'data/nested/sentinel.txt'), 'utf8'),
+    await fs.readFile(path.join(clone, data, 'nested/sentinel.txt'), 'utf8'),
     'preserved application data',
   );
   assert.equal(
@@ -140,7 +184,7 @@ test('a data-only package uses real shared provisioning, controller, settings, b
       id,
       hash: published.manifestSha256,
       data: path.join(root, 'bad'),
-      game: 'status-page',
+      game: application,
       image: image.replace('lg.1', 'lg.2'),
       module: f.module,
     }),
@@ -150,7 +194,7 @@ test('a data-only package uses real shared provisioning, controller, settings, b
   await f.module.validateInstallation(config);
   await fs.writeFile(
     path.join(config.state, 'application-definition.json'),
-    JSON.stringify({id: 'status-page', revision: 2}),
+    JSON.stringify({id: application, revision: 2}),
   );
   await assert.rejects(f.module.validateInstallation(config), /differ/);
   const ctx = {
@@ -166,7 +210,7 @@ test('a data-only package uses real shared provisioning, controller, settings, b
   f.unavailable = true;
   assert.equal((await request('/status')).value.ready, false);
   assert.equal((await job('backup')).state, 'failed');
-});
+}
 
 test('container profile refuses privilege hooks, settings drift and unsupported service graphs', () => {
   for (const mutate of [
@@ -206,10 +250,13 @@ test('a new web package needs no dummy player limits or world seed', () => {
   delete policy.maxPlayers;
   delete policy.defaultPlayers;
   const module = createContainerApplication(applicationDefinition(source));
-  const value = validateManagedCreation({game:module.id,name:'Web',seed:500,maxPlayers:10},module);
-  assert.equal(value.memoryGiB,1);
-  assert.equal(Object.hasOwn(value,'seed'),false);
-  assert.equal(Object.hasOwn(value,'maxPlayers'),false);
+  const value = validateManagedCreation(
+    {game: module.id, name: 'Web', seed: 500, maxPlayers: 10},
+    module,
+  );
+  assert.equal(value.memoryGiB, 1);
+  assert.equal(Object.hasOwn(value, 'seed'), false);
+  assert.equal(Object.hasOwn(value, 'maxPlayers'), false);
 });
 
 test('the container provider admits only digest-pinned non-root images with its scoped data group', async () => {

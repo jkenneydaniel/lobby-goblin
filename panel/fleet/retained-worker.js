@@ -85,6 +85,7 @@ export async function runRetainedWorker(
       ready: true,
       ...(await managed.retained.inspect({
         source,
+        entries: inventory.entries,
         config,
         read: (name) => retainedRecord(source, name),
       })),

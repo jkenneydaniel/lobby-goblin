@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "id": "laravel",
+  "name": "Laravel",
+  "revision": 1,
+  "kind": "application",
+  "primary": "web",
+  "services": [
+    {
+      "id": "web",
+      "role": "web",
+      "profile": "managed-container-v1",
+      "required": true,
+      "dependsOn": [],
+      "configuration": {
+        "version": 1,
+        "imagePolicy": {
+          "version": 1,
+          "defaultImage": "ghcr.io/jkenneydaniel/laravel:13.46.0-lg.1",
+          "referencePattern": "^ghcr\\.io/jkenneydaniel/laravel:13\\.46\\.0-lg\\.(?<revision>1)$",
+          "architecture": "amd64",
+          "labels": {
+            "io.lobby-goblin.compatibility": "13.46.0",
+            "io.lobby-goblin.application": "laravel"
+          },
+          "captureLabels": {
+            "io.lobby-goblin.image-revision": "revision"
+          }
+        },
+        "catalog": {
+          "version": "13.46.0",
+          "cpu": 0.5,
+          "memoryGiB": 1,
+          "creation": {
+            "minMemoryGiB": 1,
+            "maxMemoryGiB": 8,
+            "fields": [],
+            "help": "Laravel 13 starter with SQLite, a queue worker and a scheduler. All three start and stop together. Edit the public page in Settings while stopped."
+          },
+          "snapshotHelp": "Stop Laravel to capture SQLite and files together. Each clone receives a fresh application key."
+        },
+        "storage": {
+          "dataTarget": "/data",
+          "backupDirectory": "archives",
+          "privateInstance": {
+            "requiredFiles": [
+              "database.sqlite",
+              "settings.json"
+            ]
+          }
+        },
+        "ports": [
+          {
+            "key": "gamePort",
+            "containerPort": 8080,
+            "protocol": "tcp",
+            "offset": 0
+          }
+        ],
+        "helpers": {
+          "archiveReadPaths": [],
+          "execCommands": []
+        },
+        "environment": {
+          "server": {},
+          "controller": {
+            "LARAVEL_CONTAINER": [
+              {
+                "field": "container"
+              }
+            ],
+            "GAME_ADDRESS": [
+              {
+                "field": "address"
+              },
+              {
+                "literal": ":"
+              },
+              {
+                "field": "gamePort"
+              }
+            ]
+          }
+        },
+        "snapshots": {
+          "includesPlayerData": false
+        },
+        "secrets": [],
+        "settings": {
+          "version": 1,
+          "file": "settings.json",
+          "fields": [
+            {
+              "key": "title",
+              "label": "Site name",
+              "type": "text",
+              "max": 100,
+              "required": true,
+              "default": "Laravel"
+            },
+            {
+              "key": "message",
+              "label": "Welcome message",
+              "type": "textarea",
+              "max": 4000,
+              "required": true,
+              "default": "Your application is ready."
+            }
+          ]
+        }
+      },
+      "software": {
+        "version": 1,
+        "mode": "image"
+      }
+    }
+  ]
+}

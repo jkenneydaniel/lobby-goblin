@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "repository": "ghcr.io/jkenneydaniel/laravel",
+  "tag": "13.46.0-lg.1",
+  "platform": "linux/amd64",
+  "baseImage": "php:8.4-apache-bookworm@sha256:4920870fe522bc33b79781364545992d5a2c7f2a80ae06ff3ac657c486f2b8fb"
+}

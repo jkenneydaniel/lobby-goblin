@@ -1,3 +1,4 @@
+import {randomBytes} from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {assert, writeJSON, sleep} from '../common.js';
@@ -15,8 +16,7 @@ const maxBackupFiles = 4096,
   maxBackupBytes = 64 * 1024 * 1024,
   maxArchiveBytes = 65 * 1024 * 1024;
 
-// A bounded production profile for one image-owned process and one data claim.
-// Multi-service provisioning and database-consistent backups need other profiles.
+// One image-owned lifecycle and one data claim. All writers stop for backup.
 export function containerPresentation(source) {
   assert(
     source.services?.length === 1 &&
@@ -121,6 +121,33 @@ export function createContainerApplication(definition) {
     (service.software?.mode || 'image') === 'image',
     'Container software must be supplied by its reviewed image.',
   );
+  // Keep the per-installation key and first-start authorization outside the
+  // tree traversed by the backup, restore and settings providers.
+  const isolated = data.storage.privateInstance;
+  if (isolated !== undefined)
+    assert(
+      isolated &&
+        Object.keys(isolated).length === 1 &&
+        Array.isArray(isolated.requiredFiles) &&
+        isolated.requiredFiles.length > 0 &&
+        isolated.requiredFiles.length <= 32 &&
+        isolated.requiredFiles.every(
+          (file) =>
+            typeof file === 'string' && /^[a-z][a-z0-9.-]{0,127}$/.test(file),
+        ),
+      'Private instances must declare required content files.',
+    );
+  const content = (root) => (isolated ? path.join(root, 'content') : root);
+  const requireContent = (entries) => {
+    if (isolated)
+      assert(
+        isolated.requiredFiles.every((file) =>
+          entries.some(({name, size}) => name === file && size > 0),
+        ),
+        'Required application data is missing or empty.',
+        409,
+      );
+  };
   const settings = data.settings;
   assert(
     !settings ||
@@ -140,7 +167,7 @@ export function createContainerApplication(definition) {
     );
     return {
       container: env[prefix + 'CONTAINER'],
-      data: path.join(root, 'data'),
+      data: content(path.join(root, 'data')),
       state: path.join(root, 'state'),
       library: path.join(root, 'library'),
       backupDir: path.join(root, 'backups', data.storage.backupDirectory),
@@ -167,10 +194,26 @@ export function createContainerApplication(definition) {
         entries.every((entry) => safeSnapshotPath(entry.name)),
       'Unsupported application archive.',
     );
+    requireContent(entries);
     for (const entry of entries) entry.read();
     return entries;
   };
   async function files(root) {
+    if (isolated) {
+      const volume = path.dirname(root);
+      const key = await fs.lstat(path.join(volume, 'instance.key'));
+      const pending = await fs
+        .readdir(path.join(volume, 'initialize'))
+        .catch((error) => {
+          if (error.code === 'ENOENT') return [];
+          throw error;
+        });
+      assert(
+        key.isFile() && key.size === 32 && key.nlink === 1 && !pending.length,
+        'Private application storage requires review before backup.',
+        409,
+      );
+    }
     const inventory = await boundedFileInventory(root, {
       maxFiles: maxBackupFiles,
       maxBytes: maxBackupBytes,
@@ -183,6 +226,7 @@ export function createContainerApplication(definition) {
         inventory.reduce((sum, item) => sum + item.size, 0) <= maxBackupBytes,
       'Application backups require 1–4096 files within 64 MiB.',
     );
+    requireContent(inventory);
     // makeZip stores each name in its 30-byte local and 46-byte central
     // headers, followed by a 22-byte end record. Check the complete ZIP size
     // before reading data, including UTF-8 names in both headers.
@@ -277,18 +321,63 @@ export function createContainerApplication(definition) {
   });
   module.managed = compileManagedDefinition(definition, {
     retained: {
-      version:1,
+      version: 1,
       state: [],
-      async inspect({read}) {
-        const record=await read('state/application-definition.json');
-        assert(record?.id===definition.id&&record.sha256===definitionFingerprint(definition),'Application definition changed. Review compatibility before recovering retained storage.',409);
+      async inspect({read, entries}) {
+        const record = await read('state/application-definition.json');
+        assert(
+          record?.id === definition.id &&
+            record.sha256 === definitionFingerprint(definition),
+          'Application definition changed. Review compatibility before recovering retained storage.',
+          409,
+        );
+        if (isolated) {
+          assert(
+            entries.some(
+              (item) =>
+                item.name === 'data/instance.key' &&
+                item.type === 'file' &&
+                item.size === 32,
+            ) &&
+              !entries.some((item) => item.name.startsWith('data/initialize/')),
+            'Private application storage is incomplete. Inspect the original installation.',
+            409,
+          );
+          requireContent(
+            entries
+              .filter(
+                (item) =>
+                  item.type === 'file' && item.name.startsWith('data/content/'),
+              )
+              .map((item) => ({
+                name: item.name.slice('data/content/'.length),
+                size: item.size,
+              })),
+          );
+        }
         return {};
       },
       async rebind() {},
     },
-    async prepareStorage() {},
+    async prepareStorage({data: root, config}) {
+      // Retained recovery copies the original key and initialized data.
+      // Never layer a fresh grant or replacement key under that copy.
+      if (!isolated || config.retainedRecovery) return;
+      await fs.mkdir(content(root));
+      await fs.chmod(content(root), 0o770);
+      const key = path.join(root, 'instance.key');
+      await fs.writeFile(key, randomBytes(32), {flag: 'wx', mode: 0o600});
+      await fs.chmod(key, 0o640);
+      if (!config.snapshotId) {
+        const initial = path.join(root, 'initialize');
+        await fs.mkdir(initial);
+        await fs.chmod(initial, 0o770);
+        await fs.writeFile(path.join(initial, 'fresh'), '', {flag: 'wx'});
+      }
+    },
     async configureStorage({instance, config}) {
-      await fs.chmod(path.join(instance, 'data'), 0o770);
+      const root = path.join(instance, 'data');
+      await fs.chmod(root, isolated ? 0o750 : 0o770);
       await fs.mkdir(path.join(instance, 'library'));
       await fs.mkdir(
         path.join(instance, 'backups', data.storage.backupDirectory),
@@ -301,8 +390,8 @@ export function createContainerApplication(definition) {
           sha256: definitionFingerprint(definition),
         },
       );
-      if (settings) {
-        const file = path.join(instance, 'data', settings.file);
+      if (settings && !(isolated && config.retainedRecovery)) {
+        const file = path.join(content(root), settings.file);
         if (!config.snapshotId)
           await writeJSON(
             file,
@@ -337,7 +426,9 @@ export function createContainerApplication(definition) {
           await fs.writeFile(file, entry.read(), {flag: 'wx', mode: 0o600});
         }
       },
-      async restore({root, data: destination, manifest}) {
+      async restore({root, data: volume, manifest}) {
+        const destination = content(volume);
+        requireContent(manifest.files);
         for (const item of manifest.files) {
           assert(
             safeSnapshotPath(item.name),

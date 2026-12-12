@@ -74,6 +74,10 @@ test('server creation follows package seed bounds without narrowing Factorio',as
   await expect(seed).toBeHidden();
   await expect(seed).toBeDisabled();
   await expect(form.locator('[name=maxPlayers]')).toBeEnabled();
+  await form.locator('[name=game]').selectOption('laravel');
+  await expect(form).toContainText('Laravel 13 starter');
+  await expect(form.locator('[name=maxPlayers]')).toBeHidden();
+  await expect(seed).toBeDisabled();
   await form.locator('[name=game]').selectOption('status-page');
   await expect(form.locator('[name=maxPlayers]')).toBeHidden();
   const fields = await form.evaluate(form=>[...new FormData(form).keys()]);
