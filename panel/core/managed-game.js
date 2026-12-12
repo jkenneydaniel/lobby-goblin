@@ -210,7 +210,16 @@ export function validateManagedGame(module) {
 }
 
 export function gameCatalog(module) {
-  const catalog = structuredClone(validateManagedGame(module).catalog);
+  const {catalog: defaults, snapshots, runtime} = validateManagedGame(module);
+  const catalog = structuredClone(defaults);
+  // Only advertise older sources the host's actual restore policy accepts.
+  if (snapshots.previousImages) {
+    catalog.snapshotImages = snapshots.previousImages.filter(image =>
+      snapshots.compatible(image, catalog.image));
+    if (runtime)
+      catalog.runtimeSnapshotImages = snapshots.previousImages.filter(image =>
+        snapshots.compatible(image, runtime.imagePolicy.defaultImage));
+  }
   const kind = module.definition?.kind || 'game';
   if (kind !== 'game') {
     delete catalog.creation.defaultPlayers;

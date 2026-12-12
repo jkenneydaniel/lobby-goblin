@@ -62,6 +62,17 @@ async function snapshots(page) {
   return state;
 }
 
+test('previous bundled Factorio snapshots clone without changing installation mode', async ({page}) => {
+  const state = await snapshots(page);
+  state.local[0].image = 'ghcr.io/jkenneydaniel/factorio-server:2.0.77-fc.3@sha256:' + 'a'.repeat(64);
+  await login(page);
+  await page.getByRole('button', {name: 'Create server', exact: true}).click();
+  await form(page).locator('[name=snapshotId]').selectOption(shared);
+  await expect(form(page).locator('[name=softwareMode]')).toHaveValue('image');
+  await expect(form(page).locator('[name=softwareMode]')).toBeDisabled();
+  await expect(context(page)).toContainText('Local factory');
+});
+
 test('snapshot choices show source and date, preserve compatible host identity and clear stale context', async ({page}, info) => {
   const state = await snapshots(page); await login(page);
   await page.getByRole('button', {name: 'Create server', exact: true}).click();

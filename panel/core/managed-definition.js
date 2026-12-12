@@ -253,9 +253,17 @@ export function compileManagedDefinition(definition, adapter) {
     'Unknown managed runtime adapter hook.',
   );
   assert(
-    exact(adapter.snapshots, ['compatible', 'collect', 'restore']),
+    exact(adapter.snapshots, ['compatible', 'collect', 'restore', 'previousImages']),
     'Unknown snapshot adapter hook.',
   );
+  const previous = adapter.snapshots.previousImages;
+  if (previous !== undefined)
+    assert(
+      Array.isArray(previous) && previous.length <= 16 &&
+        previous.every(image => imageMatch(data.imagePolicy, image) ||
+          (runtime && imageMatch(runtime.imagePolicy, image))),
+      'Invalid previous snapshot images.',
+    );
   if (runtime) {
     runtimeOption(runtime, {
       application: definition.id,

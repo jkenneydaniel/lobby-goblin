@@ -1,4 +1,4 @@
-import {runtimeImagePolicy} from '../applications/factorio/runtime.js';
+import {runtimeImagePolicy,previousBundledImage} from '../applications/factorio/runtime.js';
 import {imagePolicies,runtimeImagePolicies} from '../applications/image-policies.js';
 import {imageMatch} from './image-policy.js';
 // Only first-party images are used for new installations. Historical references
@@ -17,9 +17,8 @@ export function snapshotImageCompatible(game,from,to){
  // from revision 3 on new servers without scheduling any container migration.
  const target=to.split('@')[0];
  if(game==='factorio'){
-  const previous='ghcr.io/jkenneydaniel/factorio-server:2.0.77-fc.3';
-  if(target===previous)return migrationImage(game,from);
-  if(ownedImage(game,from)&&from.split('@')[0]===previous)
+  if(target===previousBundledImage&&ownedImage(game,to))return migrationImage(game,from);
+  if(ownedImage(game,from)&&from.split('@')[0]===previousBundledImage)
    return target==='ghcr.io/jkenneydaniel/factorio-server:2.0.77-fc.4'&&ownedImage(game,to);
  }
  return migrationImage(game,from)&&target===ownedImages[game];
