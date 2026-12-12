@@ -1132,3 +1132,46 @@ test('fleet removal keeps its host and server visible and preserves input on rej
   await dialog.getByRole('button', {name: 'Cancel'}).click();
   expect(attempts).toBe(1);
 });
+
+test('a slow server does not block inventory, other statuses or the snapshot library', async ({page}) => {
+  const state = await fleet(page);
+  let resume;
+  const gate = new Promise(resolve => {resume = resolve;});
+  await page.route('**/servers/' + state.local[0].id + '/api/status', async route => {
+    await gate;
+    await route.fulfill({json:{state:'exited'}});
+  });
+  try {
+    await login(page);
+    await expect(cards(page)).toHaveCount(3);
+    await statusCounts(page, {Ready:2, Checking:1});
+    await followPanelLink(page, 'Snapshot library');
+    await expect(page.getByRole('searchbox',{name:'Find snapshots'})).toBeVisible();
+    expect(state.reads).toBe(1);
+  } finally {
+    resume();
+  }
+  await followPanelLink(page, 'Servers');
+  await statusCounts(page, {Ready:2, Stopped:1});
+});
+
+test('removal confirmation cannot submit after the selected host drops offline', async ({page}) => {
+  await page.clock.install();
+  const state = await fleet(page);
+  let writes = 0;
+  await page.route('**/servers/' + remoteServer + '/remove', route => {
+    writes++;
+    return route.fulfill({status:409,json:{error:'Unexpected write'}});
+  });
+  await login(page);
+  await cards(page).last().getByRole('button', {name:'Remove', exact:true}).click();
+  const dialog = page.locator('#remove-dialog');
+  await dialog.getByLabel('Type the server name').fill(state.remote[0].name);
+  state.hosts[1].connected = false;
+  await page.clock.fastForward(6000);
+  await expect(cards(page).last()).toContainText('Host unavailable');
+  await dialog.getByRole('button', {name:'Remove server, keep data'}).click();
+  await expect(dialog.getByRole('alert')).toContainText('busy or unavailable');
+  await expect(dialog.getByLabel('Type the server name')).toHaveValue(state.remote[0].name);
+  expect(writes).toBe(0);
+});

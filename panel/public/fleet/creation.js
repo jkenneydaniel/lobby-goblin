@@ -188,6 +188,9 @@ export function createServerDialog({
       )
         ? `${host.name} has a ${data.memoryBudgetGiB} GiB managed memory budget. Each server uses another 1 GiB for its controller.`
         : 'This application and its data will be created on ' + host.name + '.';
+      if (getHosts().find((item) => item.id === host.id)?.snapshotsUnavailable)
+        $('#creation-host-help').textContent +=
+          ' The snapshot library is unavailable. You can still start with new data.';
       $('#create-submit').textContent = 'Create on ' + host.name;
       $('#create-submit').disabled = hostBusy(host.id);
     } catch (e) {

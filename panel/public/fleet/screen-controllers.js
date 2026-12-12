@@ -27,6 +27,21 @@ export function createFleetScreens({
   const showError = (ctx) => (message) => {
     if (ctx.isCurrent()) error(message);
   };
+  function checkServer(draft) {
+    const current = model.snapshot.servers.find(
+      (item) => item.id === draft.id && item.hostId === draft.hostId,
+    );
+    if (
+      !admin() ||
+      !current ||
+      current.unavailable ||
+      current.name !== draft.name ||
+      model.busy(draft.hostId)
+    )
+      throw Error(
+        'This server changed or its host is busy or unavailable. Review the server before continuing.',
+      );
+  }
   function bindDialogs(ctx) {
     const limits = $('#limits-dialog'),
       form = $('#edit-limits');
@@ -39,6 +54,7 @@ export function createFleetScreens({
       save.disabled = true;
       error('', '#limits-error');
       try {
+        checkServer(draft);
         const job = await ctx.request(
           model.route(draft.hostId, '/servers/' + draft.id + '/limits'),
           {
@@ -75,14 +91,15 @@ export function createFleetScreens({
           form.elements.name.focus();
           return;
         }
-        const hostId = form.elements.hostId.value;
+        const {hostId} = dialog;
         submit.disabled = true;
         error('', '#' + id + '-error');
         try {
+          checkServer(dialog);
           const route = model.route(
             hostId,
             '/servers/' +
-              form.elements.serverId.value +
+              dialog.id +
               (id === 'publish' ? '/snapshot' : '/remove'),
           );
           const job = await ctx.request(route, {
@@ -280,6 +297,7 @@ export function createFleetScreens({
         if (!item.resourceLimits) return;
         const form = $('#edit-limits');
         limitsDraft = {
+          name: item.name,
           id: item.id,
           hostId: item.hostId,
           current: {cpu: item.cpu, memoryGiB: item.memoryGiB},
@@ -298,7 +316,7 @@ export function createFleetScreens({
       const publish = !!button.dataset.snapshot,
         form = $('#' + (publish ? 'publish' : 'remove'));
       form.reset();
-      serverDialog = {form, name: item.name};
+      serverDialog = {form, id: item.id, hostId: item.hostId, name: item.name};
       form.querySelector('button.primary, button.danger').disabled = false;
       $('#' + form.id + '-target').textContent =
         item.name + ' · ' + item.hostName;
@@ -365,7 +383,7 @@ export function createFleetScreens({
             });
             filters.collapsed.clear();
           }
-          await model.refresh();
+          await model.refresh({waitForStatus: false});
           paintServers(ctx, filters);
           ctx.onDispose(() => {
             filters.composing = false;

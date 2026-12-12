@@ -141,7 +141,23 @@ memory capacity minus 2 GiB (up to a maximum budget of 128 GiB). Leave additiona
 headroom for other workloads. Docker/WSL limits and individual server memory
 limits are managed separately. Read-only accounts can view allocations.
 
+## Fleet availability
+
+Servers and Snapshot library show the inventory before live status checks finish.
+Up to four servers are checked at a time. While one is slow, the others can
+still report their status. If a host disconnects, its last known inventory stays
+visible with management actions disabled. Old server status and resource readings
+are discarded. If the panel cannot refresh the host list, Hosts keeps the last
+CPU reading marked stale and the link to each previously available server list.
+An open removal, snapshot publication or
+resource edit checks its target again when submitted.
+
 ## Snapshot library on each host
+
+If a host's library cannot refresh, the panel names the affected host. Cached
+snapshots stay visible for reference. Inspection, cloning and deletion of those
+copies wait for a successful refresh. The host's server list, active jobs and
+other hosts' libraries remain available. Polling retries reads automatically.
 
 Publish snapshot first asks the source controller for a completed, verified
 backup. Factorio confirms a save; Rust saves, stops, archives and resumes. The

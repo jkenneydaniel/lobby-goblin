@@ -19,3 +19,14 @@ test('snapshot discovery escapes labels and distinguishes empty library from fil
   assert.match(snapshotCollection(snapshot,false,{...filters,search:'absent'}), /No matching snapshots/);
   assert.match(snapshotCollection({...snapshot,snapshots:[]},false,filters), /A library worth returning to/);
 });
+
+test('unavailable snapshot sources are named in scope and never imply an empty library', () => {
+  const snapshot = {hosts: [{id:'a', name:'Host <A>', connected:true, snapshotsUnavailable:true},
+    {id:'b', name:'Host B', connected:true}], snapshots:[], games:[], hostJobs:new Map()};
+  const filters = {search:'', application:'', host:'', sort:'newest'};
+  const incomplete = snapshotCollection(snapshot, false, filters);
+  assert.match(incomplete, /Snapshot list incomplete for Host &lt;A&gt;/);
+  assert.match(incomplete, /Waiting for snapshot information/);
+  assert.doesNotMatch(incomplete, /A library worth returning to|No matching snapshots/);
+  assert.doesNotMatch(snapshotCollection(snapshot, false, {...filters, host:'b'}), /incomplete|Waiting for snapshot/);
+});

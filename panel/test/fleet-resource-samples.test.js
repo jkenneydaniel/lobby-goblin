@@ -100,6 +100,6 @@ test('two-stage model refresh keeps samples fenced on host failure and deletes f
   for (const phase of publications) for (const html of phase) assert.doesNotMatch(html, /240%|1.5 GiB/);
   hostOnline = true; statusAvailable = false; publications.length = 0; await model.refresh();
   assert.equal(publications.length, 2);
-  for (const html of publications[1]) assert.doesNotMatch(html, /240%|1.5 GiB/);
+  for (const phase of publications) for (const html of phase) assert.doesNotMatch(html, /240%|1.5 GiB|>Ready</);
   assert.equal(model.snapshot.live.size, 0);
 });

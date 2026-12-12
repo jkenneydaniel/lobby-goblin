@@ -332,6 +332,9 @@ test('freshness ages through an inventory outage and a server count opens only i
   state.failHosts = true;
   await page.clock.fastForward(20_000);
   await expect(localRow).toContainText('Stale');
+  await expect(localRow).toContainText('Last known inventory');
+  await expect(localRow).toContainText('24%');
+  await expect(localRow.locator('[data-create-on-host]')).toBeDisabled();
   state.failHosts = false;
   await rows(page)
     .nth(1)

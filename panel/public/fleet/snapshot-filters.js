@@ -1,3 +1,4 @@
+import {filterOptions} from './filter-options.js';
 import {slicePage, listPageControls} from '../shared/list-pages.js';
 import {escapeHTML as esc} from '../shared/view.js';
 import {applicationName, snapshotCards} from './cards.js';
@@ -66,20 +67,14 @@ export function snapshotCollection(snapshot, admin, filters) {
     hosts = new Map(
       snapshot.snapshots.map((item) => [item.hostId, item.hostName]),
     ),
+    incomplete = (snapshot.hosts || []).filter(
+      (host) =>
+        (!filters.host || host.id === filters.host) &&
+        (!host.connected || host.snapshotsUnavailable),
+    ),
     active = !!(filters.search || filters.application || filters.host);
-  const options = (items, selected, missing) => {
-    const values = [...items].sort((a, b) =>
-      String(a[1]).localeCompare(String(b[1])),
-    );
-    if (selected && !items.has(selected)) values.push([selected, missing]);
-    return values
-      .map(
-        ([value, label]) =>
-          `<option value="${esc(value)}" ${value === selected ? 'selected' : ''}>${esc(label)}</option>`,
-      )
-      .join('');
-  };
-  return `<div class="snapshot-filters" role="search" aria-label="Find snapshots"><label>Find snapshots<input type="search" data-snapshot-filter="search" maxlength="200" value="${esc(filters.search)}" placeholder="Title, source, application or host"></label><label>Application<select aria-label="Filter snapshots by application" data-snapshot-filter="application"><option value="">All applications</option>${options(applications, filters.application, 'Selected application (not in current list)')}</select></label><label>Host<select aria-label="Filter snapshots by host" data-snapshot-filter="host"><option value="">All hosts</option>${options(hosts, filters.host, 'Selected host (not in current list)')}</select></label><label>Sort<select aria-label="Sort snapshots" data-snapshot-filter="sort">${options(
+
+  return `<div class="snapshot-filters" role="search" aria-label="Find snapshots"><label>Find snapshots<input type="search" data-snapshot-filter="search" maxlength="200" value="${esc(filters.search)}" placeholder="Title, source, application or host"></label><label>Application<select aria-label="Filter snapshots by application" data-snapshot-filter="application"><option value="">All applications</option>${filterOptions(applications, filters.application, 'Selected application (not in current list)')}</select></label><label>Host<select aria-label="Filter snapshots by host" data-snapshot-filter="host"><option value="">All hosts</option>${filterOptions(hosts, filters.host, 'Selected host (not in current list)')}</select></label><label>Sort<select aria-label="Sort snapshots" data-snapshot-filter="sort">${filterOptions(
     new Map([
       ['newest', 'Newest first'],
       ['oldest', 'Oldest first'],
@@ -90,6 +85,6 @@ export function snapshotCollection(snapshot, admin, filters) {
   )}</select></label><button type="button" data-clear-snapshot-filters ${active ? '' : 'disabled'}>Clear filters</button></div>
     <p class="snapshot-count" role="status" aria-live="polite" aria-atomic="true">${visible.pages > 1 ? '' : 'Showing '}${snapshots.length}${visible.pages > 1 ? ' matching' : ''} of ${snapshot.snapshots.length} ${snapshot.snapshots.length === 1 ? 'snapshot' : 'snapshots'}</p>
     ${listPageControls(visible)}
-    ${snapshot.hosts?.some((host) => !host.connected && (!filters.host || host.id === filters.host)) ? '<p class="server-inventory-note" role="status">Some hosts are unavailable. Their snapshots may be missing or out of date.</p>' : ''}
-    ${!snapshots.length && snapshot.snapshots.length ? '<div class="empty snapshot-no-matches"><h2>No matching snapshots</h2><p>Try another search or clear the filters to see all your snapshots.</p></div>' : snapshotCards({...snapshot, snapshots: visible.items}, admin)}`;
+    ${incomplete.length ? `<p class="server-inventory-note" role="status">Snapshot list incomplete for ${incomplete.map((host) => esc(host.name)).join(', ')}. Refreshing automatically.</p>` : ''}
+    ${!snapshots.length && incomplete.length ? '<div class="empty"><h2>Waiting for snapshot information</h2><p>Some snapshots may be missing. Check the connection in <a href="#hosts">Hosts</a> if this continues.</p></div>' : !snapshots.length && snapshot.snapshots.length ? '<div class="empty snapshot-no-matches"><h2>No matching snapshots</h2><p>Try another search or clear the filters to see all your snapshots.</p></div>' : snapshotCards({...snapshot, snapshots: visible.items}, admin)}`;
 }

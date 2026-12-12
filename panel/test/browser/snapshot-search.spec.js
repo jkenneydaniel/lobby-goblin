@@ -132,3 +132,42 @@ test('viewer discovery is read-only, logout resets choices and assigned accounts
   await expect(nav(page).getByRole('link', {name: 'Snapshot library', exact: true})).toHaveCount(0);
   await expect(search(page)).toHaveCount(0);
 });
+
+test('library failures leave the host online and invalidate an open delete confirmation', async ({page}) => {
+  await page.clock.install();
+  const state = await library(page);
+  let outage = false, writes = 0;
+  await page.route('**/api/hosts/' + remote + '/snapshots', route => outage
+    ? route.fulfill({status:503,json:{error:'Private fixture diagnostic'}})
+    : route.fallback());
+  await page.route('**/snapshots/' + shared + '/remove', route => {
+    writes++;
+    return route.fulfill({status:409,json:{error:'Unexpected write'}});
+  });
+  await login(page);
+  const cached = cards(page).filter({hasText:'Weekend host'});
+  const remove = cached.getByRole('button',{name:'Delete snapshot'});
+  await remove.click();
+  const confirm = page.getByRole('dialog',{name:/Delete .*Friday world/});
+  await expect(confirm).toBeVisible();
+  outage = true;
+  await page.clock.fastForward(6000);
+  await expect(cached).toContainText('Library unavailable');
+  await confirm.getByRole('button',{name:'Delete snapshot'}).click();
+  await expect(page.locator('#snapshots [role=alert]')).toContainText('Review the library');
+  expect(writes).toBe(0);
+  await expect(remove).toBeDisabled();
+  await expect(cached.getByRole('button',{name:'Create server on this host'})).toBeDisabled();
+  await expect(cards(page).filter({hasText:'Factory source'}).getByRole('button',{name:'Delete snapshot'})).toBeEnabled();
+  await expect(page.locator('#snapshots')).not.toContainText('Private fixture diagnostic');
+  await followPanelLink(page, 'Servers');
+  await expect(page.locator('#servers .server-inventory-note')).toHaveCount(0);
+  await followPanelLink(page, 'Snapshot library');
+  await expect(page.locator('#snapshots .server-inventory-note')).toContainText('Weekend host');
+  outage = false;
+  state.remote[0].title = 'Recovered snapshot';
+  await page.clock.fastForward(6000);
+  await expect(cached).toContainText('Recovered snapshot');
+  await expect(remove).toBeEnabled();
+  await expect(page.locator('#snapshots .server-inventory-note')).toHaveCount(0);
+});

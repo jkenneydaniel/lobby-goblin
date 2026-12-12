@@ -24,15 +24,17 @@ function timestamp(at, now) {
 
 function connectionView(host, now) {
   const {connected} = host;
-  const description = !connected
-    ? host.local
-      ? 'Manager unavailable'
-      : 'Agent unavailable'
-    : host.local
-      ? 'Local manager'
-      : host.connection === 'persistent'
-        ? 'Encrypted link'
-        : 'Paired host';
+  const description = host.inventoryStale
+    ? 'Last known inventory'
+    : !connected
+      ? host.local
+        ? 'Manager unavailable'
+        : 'Agent unavailable'
+      : host.local
+        ? 'Local manager'
+        : host.connection === 'persistent'
+          ? 'Encrypted link'
+          : 'Paired host';
   return `<span class="status ${connected ? 'host-connected' : 'host-unavailable'}">${connected ? 'Connected' : 'Unavailable'}</span>
     <small class="host-muted">${description}</small>${!connected ? `<small class="host-muted">Last seen ${timestamp(host.lastSeenAt, now)}</small>` : ''}`;
 }
@@ -40,7 +42,7 @@ function connectionView(host, now) {
 function cpuView(host, now) {
   const sample = host.cpuSample;
   if (
-    !host.connected ||
+    (!host.connected && !host.inventoryStale) ||
     !Number.isFinite(sample?.percent) ||
     sample.percent < 0 ||
     sample.percent > 100 ||
@@ -48,7 +50,7 @@ function cpuView(host, now) {
     sample.sampledAt <= 0
   )
     return '<span class="host-muted" aria-label="CPU sample unavailable">—</span>';
-  const stale = now - sample.sampledAt >= staleCpuMs;
+  const stale = host.inventoryStale || now - sample.sampledAt >= staleCpuMs;
   const percent = Math.round(sample.percent);
   return `<strong>${percent}%</strong>
     <meter class="host-meter ${stale ? 'host-stale' : ''}" min="0" max="100" value="${percent}" aria-hidden="true"></meter>
@@ -162,7 +164,7 @@ export function mountHosts({
         </div></th>
         <td class="host-connection-cell" role="cell"></td>
         <td class="host-servers-cell" role="cell">${
-          host.connected && serverCount
+          (host.connected || host.inventoryStale) && serverCount
             ? `<a class="button host-server-link" data-host-focus="servers" href="/#servers?host=${id}" aria-label="View ${serverCount} ${serverCount === 1 ? 'server' : 'servers'} on ${name}">${serverCount}<span class="host-mobile-label">${serverCount === 1 ? ' server' : ' servers'}</span>${icon('arrow-up-right')}</a>`
             : host.connected
               ? '<span class="host-muted">0<span class="host-mobile-label"> servers</span></span>'
