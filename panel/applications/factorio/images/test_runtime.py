@@ -305,6 +305,12 @@ class RconTests(unittest.TestCase):
             self.assertEqual(sock.sent, [rcon.packet(1, 3, "secret"),
                              b"".join(rcon.packet(n, 2, text) for n, text in enumerate(commands + ["/version"], 2))])
 
+    def test_empty_player_reply_still_needs_a_packet_and_time_reply(self):
+        sock = FakeSocket(rcon.packet(1, 2, "") + rcon.packet(2, 0, "") +
+                          rcon.packet(3, 0, "1 hour") + rcon.packet(4, 0, "marker"))
+        with patch.object(rcon.socket, "create_connection", return_value=sock):
+            self.assertEqual(json.loads(rcon.execute("--lobby-status", "secret")), ["", "1 hour"])
+
     def test_missing_or_malformed_status_is_never_reported_as_ready(self):
         for response in (rcon.packet(4, 0, ""), rcon.packet(3, 0, "time") + rcon.packet(2, 0, "players"),
                          rcon.packet(2, 2, ""), rcon.packet(5, 0, "")):

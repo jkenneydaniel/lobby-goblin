@@ -61,6 +61,8 @@ test('only advertised status protocol uses batched RCON, with strict response sh
   assert.deepEqual(await statusCommands(batch,true,run),{output:'online',playtime:'1h',seed:'123',version:'2.0.77'});
   assert.equal((await statusCommands(batch,false,run)).playtime,'2h');
   assert.deepEqual(calls.slice(-2),['--lobby-status-full','--lobby-status']);
-  for(const body of ['invalid','null','["players"]','["a",1]','["a"," "]','["a","b","c"]'])
+  assert.equal((await statusCommands(batch,false,async()=>'["","1h"]')).output,'');
+  await assert.rejects(statusCommands(batch,true,async()=>'["players","time","","version"]'));
+  for(const body of ['invalid','null','["players"]','["a",1]','["a","b","c"]'])
     await assert.rejects(statusCommands(batch,false,async()=>body));
 });

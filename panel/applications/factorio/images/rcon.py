@@ -10,6 +10,10 @@ import sys
 LIMIT = 8 * 1024 * 1024
 
 
+class ProtocolError(ValueError):
+    """Only fixed protocol diagnostics, never credentials or response bodies."""
+
+
 def packet(identifier, kind, text):
     body = text.encode("utf-8")
     if b"\0" in body or len(body) > LIMIT:
@@ -56,11 +60,15 @@ def exchange(commands, password, host, port):
         sock.sendall(b"".join(packet(index, 2, command) for index, command in
                               enumerate((*commands, "/version"), 2)))
         replies = [bytearray() for _ in commands]
-        total, previous = 0, 2
+        total, previous = 0, 1
         for _ in range(4096):
             identifier, kind, body = receive(sock)
-            if kind != 0 or not previous <= identifier <= marker:
-                raise ValueError("Unexpected command response")
+            if kind != 0 or not max(previous, 2) <= identifier <= marker:
+                raise ProtocolError("Unexpected response type or order")
+            # A silent single command may have no reply. For status, distinguish
+            # an explicit empty reply from an absent packet.
+            if len(commands) > 1 and identifier > previous + 1:
+                raise ProtocolError(f"Missing status packet {previous + 1}")
             if identifier == marker:
                 return [reply.decode("utf-8", errors="replace") for reply in replies]
             previous = identifier
@@ -77,8 +85,8 @@ def execute(command, password, host="127.0.0.1", port=27015):
         if command == "--lobby-status-full":
             commands.extend(["/seed", "/version"])
         replies = exchange(commands, password, host, port)
-        if not all(reply.strip() for reply in replies):
-            raise ValueError("Incomplete status response")
+        if not all(reply.strip() for reply in replies[2:]):
+            raise ProtocolError("Empty seed or version")
         return json.dumps(replies, ensure_ascii=False)
     return exchange([command], password, host, port)[0]
 
@@ -92,6 +100,9 @@ if __name__ == "__main__":
         sys.stdout.write(output)
         if output and not output.endswith("\n"):
             sys.stdout.write("\n")
+    except ProtocolError as error:
+        print("RCON protocol error:", error, file=sys.stderr)
+        sys.exit(1)
     except (ValueError, OSError, ConnectionError):
         print("RCON command failed. Check server readiness and the existing RCON configuration.", file=sys.stderr)
         sys.exit(1)

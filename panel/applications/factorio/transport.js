@@ -22,7 +22,7 @@ export async function statusCommands(server, full, query) {
   if (server.Config?.Labels?.['io.lobby-goblin.rcon-status'] === '1') {
     replies = JSON.parse(await query(full ? '--lobby-status-full' : '--lobby-status'));
     if (!Array.isArray(replies) || replies.length !== commands.length ||
-        !replies.every(value => typeof value === 'string' && value.trim())) {
+        !replies.every((value, index) => typeof value === 'string' && (index < 2 || value.trim()))) {
       throw new Error('Incomplete Factorio status response.');
     }
   } else {

@@ -47,6 +47,7 @@ test('container acceptance commands use only unique disposable resources and cle
       if(args.includes('--read-only'))return 'Version: '+definition.version+' (build fixture)';
       if(args.at(-1)==='--lobby-status-full')return JSON.stringify(['players','time','seed',definition.version]);
       if(args.at(-1)==='--lobby-status')return JSON.stringify(['players','time']);
+      if(args[0]==='exec'&&['/players online','/time','/seed'].includes(args.at(-1)))return args.at(-1).slice(1).split(' ')[0];
       if(args[0]==='exec')return args.at(-1)==='/version'?definition.version:args.at(-1).includes('game.tick')?(++ticks===1?'':'42'):'';
       return args[0]==='run'&&args.includes(definition.image)?'compatible':'';
     };

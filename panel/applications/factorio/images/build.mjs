@@ -109,9 +109,19 @@ async function checkStatus(run, name, version) {
   const live = JSON.parse(await run(['exec', name, 'rcon', '--lobby-status']));
   assert.equal(full.length, 4);
   assert.equal(live.length, 2);
-  assert.ok([...full, ...live].every(value => typeof value === 'string' && value.trim()));
+  assert.ok([...full, ...live].every(value => typeof value === 'string'));
   assert.equal(full[3].trim(), version);
-  assert.equal(live[0], full[0]);
+  // An empty server can have an empty response. Compare with the same
+  // single-command client used by earlier controllers on this fixture.
+  for (const [index, command] of ['/players online', '/time', '/seed'].entries()) {
+    const single = (await run(['exec', name, 'rcon', command])).trim();
+    console.log(command, single ? 'nonempty' : 'empty', 'single reply');
+    for (const sample of index === 2 ? [full] : [full, live]) {
+      if (command === '/time') assert.equal(!!sample[index].trim(), !!single);
+      else assert.equal(sample[index].trim(), single);
+    }
+  }
+  assert.ok(full[2].trim());
 }
 
 export async function testImage(definition, run = docker) {
