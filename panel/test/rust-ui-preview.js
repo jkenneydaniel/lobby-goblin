@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {startController} from '../core/controller.js';
 import {startWeb} from '../core/web.js';
-import {rust} from '../applications/rust/index.js';
+import {selectedApplication} from '../applications/index.js';
+const rust=selectedApplication('rust');
 import {createRust} from '../applications/rust/controller.js';
 import {writeJSON} from '../common.js';
 import {hashPassword} from '../auth.js';
@@ -43,7 +44,7 @@ const docker=async(method,route)=>{
 };
 const rcon=async({command})=>{
   if(!running)throw Error('Fixture Rust is stopped.');
-  if(command==='serverinfo')return JSON.stringify({Hostname:'North Coast · Rust',Players:3,MaxPlayers:50,Framerate:61,Uptime:12400});
+  if(command==='serverinfo')return JSON.stringify({Hostname:'North Coast · Rust',Map:'Procedural Map',Players:3,MaxPlayers:50,Framerate:61,Uptime:12400});
   if(command==='server.save'){await fs.writeFile(path.join(identity,'proceduralmap.4000.123.1.sav'),'Synthetic saved Rust fixture');return 'Saved';}
   if(command==='playerlist')return JSON.stringify(['Harbor crew','Builder <one>','A very long player display name'].map((DisplayName,n)=>({DisplayName,SteamID:'7656119800000000'+n,Ping:28+n*15,ConnectedSeconds:200+n*120})));
   throw Error('Fixture blocked an unexpected Rust command.');

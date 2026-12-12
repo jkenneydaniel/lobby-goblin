@@ -61,12 +61,17 @@ reader or public web link.
 ```json
 {
   "icon": "grid-dots",
+  "overview": [{"key": "autosaveMinutes", "label": "Autosave interval (min)", "format": "integer"}],
   "updates": {"view": "versions", "target": "settings/updates"}
 }
 ```
 
 - Choose `server`, `grid-dots` or `shield-check` for the icon. A web application
   may set `webProtocol` to `http` or `https` for its primary TCP port.
+- `overview` adds display fields from the existing scoped status response.
+  Use the same field descriptors as the shared Overview. The combined list
+  accepts up to 16 unique keys. The `health` format displays a boolean
+  readiness check. Only expose values available to the server viewer.
 - `updates.target` names a declared screen and optionally a subpage. The panel
   appends this fragment to the existing scoped server path.
 - Declare `updates` only with a package-local `releases.js` default function

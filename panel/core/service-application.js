@@ -338,6 +338,9 @@ export function createServiceApplication(
         const state = await runtime.status();
         recent = {
           ...state,
+          ...(definition.services.length === 1 && ctx.host?.metrics
+            ? await ctx.host.metrics(state.running === true)
+            : {}),
           ...(state.running === null ? {running: undefined} : {}),
           name: definition.name,
           connection: ctx.env.APPLICATION_ADDRESS || ctx.env.GAME_ADDRESS || '',

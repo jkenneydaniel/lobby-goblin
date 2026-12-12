@@ -3,6 +3,11 @@ import {part, text} from './shared/templates.js';
 export function gameUpdateForm(image, disabled, template) {
   const {current, blocked, sources} = gameUpdateModel(image, disabled),
     view = template('game-update-form');
+  text(
+    view,
+    '[data-part=installed-image]',
+    current ? current.version + ' · fc.' + current.revision : 'Unrecognized',
+  );
   text(view, '[data-part=current-image]', image || 'Unavailable');
   if (current) part(view, '[data-part=unsupported]').remove();
   const select = part(view, '[name=source]');
@@ -70,7 +75,12 @@ export function bindGameUpdate(image, review, notify, context) {
     .then((data) => {
       if (context.signal.aborted || !form.isConnected) return;
       const current = gameUpdateModel(image).current;
-      const available = (data.stale ? [] : data.choices).filter((choice) => {
+      if (!Array.isArray(data?.choices) || data.stale)
+        throw Error(
+          data?.error ||
+            'Release catalogue unavailable. Reopen Updates to retry.',
+        );
+      const available = data.choices.filter((choice) => {
         try {
           gameUpdate(image, {
             target: choice.version,
@@ -111,6 +121,11 @@ export function bindGameUpdate(image, review, notify, context) {
         revision.value = String(
           choice?.imageRevision || current?.revision || 1,
         );
+        form
+          .closest('[data-part=game-form]')
+          .querySelector('[data-part=target-image]').textContent = choice
+          ? choice.version + ' · fc.' + choice.imageRevision
+          : 'No compatible upgrade';
         link.hidden = !choice;
         if (choice) link.href = choice.notesUrl;
       };
@@ -120,8 +135,14 @@ export function bindGameUpdate(image, review, notify, context) {
       button.disabled = blocked || !available.length;
     })
     .catch((error) => {
-      if (!context.signal.aborted && form.isConnected)
+      if (!context.signal.aborted && form.isConnected) {
+        choices.replaceChildren(new Option('Catalogue unavailable', ''));
+        form
+          .closest('[data-part=game-form]')
+          .querySelector('[data-part=target-image]').textContent =
+          'Unavailable';
         document.querySelector('#game-release-status').textContent =
           error.message;
+      }
     });
 }

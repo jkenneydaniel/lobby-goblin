@@ -1,3 +1,7 @@
 {
+  "overview": [
+    {"key":"cpu","label":"CPU","format":"percent"},
+    {"key":"memory","label":"Memory","format":"bytes"}
+  ],
   "webProtocol": "http"
 }

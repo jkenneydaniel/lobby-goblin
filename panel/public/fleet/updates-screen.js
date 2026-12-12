@@ -146,6 +146,8 @@ export function createUpdatesScreen({model, notice}) {
         (choice) => choice.version === installed,
       );
       select.value = current ? current.image || current.version : '';
+      if (current?.notesUrl)
+        ctx.root.querySelector('[data-version-notes]').href = current.notesUrl;
       releasePicker = mountVersionPicker(select, {
         choices: catalogue.choices.map((choice, index) => ({
           value: choice.image || choice.version,
@@ -366,6 +368,20 @@ export function createUpdatesScreen({model, notice}) {
             !hosts.find((h) => h.id === item.hostId)?.connected;
           const version = live.get(key)?.version;
           const supported = !!item.updates;
+          const stable = open && !catalogue?.stale && catalogue?.stable;
+          const installed = reportedVersion(version);
+          const comparison =
+            stable && installed && reportedVersion(stable) === stable
+              ? compareVersions(stable, installed)
+              : null;
+          const releaseStatus =
+            comparison === null
+              ? ''
+              : comparison > 0
+                ? 'Newer stable · ' + stable
+                : comparison === 0
+                  ? 'Matches stable'
+                  : 'Ahead of stable';
           const controls = offline
             ? 'Host unavailable'
             : !supported
@@ -375,7 +391,7 @@ export function createUpdatesScreen({model, notice}) {
           return `<div class="update-entry">
         <div class="update-row">${serverIcon(item)}
         <div><strong>${esc(item.name)}</strong><small>${esc(item.applicationName || item.game)} · ${esc(item.hostName)}</small></div>
-        <span class="game-version">${offline ? '' : version ? 'Installed ' + esc(version) : 'Version unavailable'}</span>
+        <span class="game-version">${offline ? '' : version ? 'Installed ' + esc(version) : 'Version unavailable'}${!offline && releaseStatus ? `<small>${esc(releaseStatus)}</small>` : ''}</span>
         <div class="game-controls">${controls}</div></div>
         ${open && supported && !offline ? `<div data-application-releases>${loading ? '<p role="status">Checking releases…</p>' : catalogueError ? `<p class="error" role="alert">${esc(catalogueError)}</p>` : applicationView(item, catalogue)}</div>` : ''}
         </div>`;
@@ -399,6 +415,8 @@ export function createUpdatesScreen({model, notice}) {
         metadata
       );
     const runtimeSoftware = data.software?.mode === 'runtime';
+    if (!Array.isArray(data.choices))
+      return '<p role="status">Release catalogue unavailable. Reopen releases to retry.</p>';
     const choices = data.choices
       .map(
         (choice) =>

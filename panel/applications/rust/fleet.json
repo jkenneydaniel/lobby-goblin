@@ -1,4 +1,9 @@
 {
+  "overview": [
+    {"key":"mapName","label":"Current map"},
+    {"key":"uptime","label":"Uptime","format":"minutes"},
+    {"key":"maxPlayers","label":"Player limit","format":"integer"}
+  ],
   "icon": "shield-check",
   "updates": {"view": "news", "target": "software"}
 }

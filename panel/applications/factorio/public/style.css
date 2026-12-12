@@ -2760,3 +2760,79 @@ hr {
     border-top: 1px solid var(--line);
   }
 }
+
+#panel-updates .update-layout {
+  display: block;
+}
+#panel-updates .update-options,
+#panel-updates .update-history {
+  margin-top: 12px;
+}
+#panel-updates summary {
+  cursor: pointer;
+  color: var(--product-accent);
+  font-weight: 600;
+  padding-block: 10px;
+}
+#panel-updates details.card > summary {
+  padding: 16px 20px;
+}
+#panel-updates .update-layout > .card > .card-body {
+  padding: 20px;
+}
+#panel-updates .update-section {
+  padding: 18px 0;
+}
+#panel-updates .update-section:first-child {
+  padding-top: 0;
+}
+#panel-updates .update-section:last-child {
+  padding-bottom: 0;
+  border: 0;
+}
+#panel-updates .version-decision {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.8rem;
+  padding-block: 1rem;
+  margin-bottom: 0.8rem;
+  border-block: 1px solid var(--product-line);
+  color: var(--product-muted);
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+#panel-updates .version-decision strong {
+  display: block;
+  color: var(--product-text);
+  font-size: 1.05rem;
+}
+#panel-updates form .form-grid {
+  display: block;
+  max-width: 30rem;
+}
+#panel-updates form > button:enabled {
+  margin-top: 0.8rem;
+  color: var(--product-bg);
+  background: var(--product-accent);
+  font-weight: 650;
+}
+#panel-updates form a {
+  margin-right: 1rem;
+}
+#panel-updates h2 {
+  font-size: 1.14rem;
+}
+#panel-updates .button-group {
+  flex-wrap: wrap;
+}
+@media (max-width: 600px) {
+  #panel-updates .version-decision {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #panel-updates .version-decision > div:last-child {
+    grid-column: 1/-1;
+  }
+  #panel-updates .update-layout > .card > .card-body {
+    padding: 14px;
+  }
+}

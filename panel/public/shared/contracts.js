@@ -23,7 +23,7 @@
 /**
  * @typedef {{id:string,source?:string,sourceId?:string,action:string,state:'queued'|'running'|'succeeded'|'failed'|'interrupted',message:string,result?:unknown,recovery?:{required:boolean,checkedAt?:string,retryable?:boolean,actions?:RecoveryControl[]}}} OperationJob
  */
-/** @typedef {{jobs:OperationJob[],active:OperationJob|null,recoveryRequired?:boolean,workflow?:{operations:OperationJob[],sources:{id:string,available:boolean}[]}}} OperationSnapshot */
+/** @typedef {{recent?:OperationJob[],jobs:OperationJob[],active:OperationJob|null,recoveryRequired?:boolean,workflow?:{operations:OperationJob[],sources:{id:string,available:boolean}[]}}} OperationSnapshot */
 /**
  * @typedef {{
  * (route:`/jobs?progress=1${string}`,options?:{method?:'GET'}):Promise<OperationSnapshot>;
@@ -36,6 +36,7 @@
  * @typedef {{
  * readonly active:OperationJob|null;
  * readonly jobs:OperationJob[];
+ * readonly recent:OperationJob[];
  * readonly recoveryRequired:boolean;
  * readonly workflowUnavailable:boolean;
  * readonly sending:boolean;
@@ -52,6 +53,7 @@
  * shell:{operation(job:OperationJob|null):void,recovery(jobs:OperationJob[],onAction:(job:OperationJob,operation:string)=>Promise<void>,options:{admin:boolean}):void};
  * isAdmin():boolean;
  * includeWorkflows?:boolean;
+ * includeRecent?:()=>boolean;
  * onChange?:(controller:OperationController)=>void;
  * onSettled?:(job:OperationJob)=>void|Promise<void>;
  * onRecovery?:()=>void|Promise<void>;

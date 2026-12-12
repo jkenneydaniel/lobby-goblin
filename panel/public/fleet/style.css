@@ -1295,7 +1295,6 @@ body[data-product-shell='fleet'] {
 }
 #dashboard h1 {
   margin: 0;
-  font-size: clamp(2rem, 4vw, 3.15rem);
   font-weight: 800;
   letter-spacing: -0.045em;
   overflow-wrap: anywhere;

@@ -141,6 +141,15 @@ export async function readJobsSnapshot(operations, feed, query) {
   const workflow = query.get('workflows') === '1' ? await feed.snapshot({progress}) : null;
   const status = operations.status();
   if (progress) {
+    // An opt-in overview uses only already-loaded, public job summaries.
+    // The workflows flag carries the existing administrator requirement.
+    if (workflow && query.get('recent') === '1') {
+      status.recent = status.jobs.filter(job => !needsOperationAttention(job)).slice(0, 5)
+        .map(job => {
+          const {id, sourceId, action, message, actor, state, updated} = jobOperation(job);
+          return {id, sourceId, action, message, actor, state, updated};
+        });
+    }
     const watched = new Set(query.getAll('job'));
     status.jobs = status.jobs.filter(
       (job) => needsOperationAttention(job) || job.id === status.active?.id || watched.has(job.id),

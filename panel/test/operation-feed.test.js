@@ -201,6 +201,11 @@ test('progress returns live jobs, unresolved recovery, and only explicitly watch
   assert.deepEqual(progress.workflow.operations.map(({sourceId}) => sourceId), ['setup-recovery']);
   assert.equal(progress.active, jobs[0]);
   assert.equal(progress.recoveryRequired, true);
+  assert.equal((await read('progress=1&recent=1')).recent,undefined);
+  assert.equal(progress.recent,undefined);
+  const recent = (await read('progress=1&workflows=1&recent=1')).recent;
+  assert.deepEqual(recent.map(r=>r.sourceId),['watched','completed']);
+  assert.deepEqual(Object.keys(recent[0]).sort(),['action','actor','id','message','sourceId','state','updated']);
   assert.equal(historyReads, 0);
   assert.deepEqual((await read('progress=1')).jobs.map(({id}) => id), ['active', 'recovery']);
   assert.equal((await read('')).jobs.length, 4);

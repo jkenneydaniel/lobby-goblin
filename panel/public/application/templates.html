@@ -4,20 +4,30 @@
       <p>Finish the setup guide when you are ready.</p>
       <a data-onboarding-link></a>
     </div>
-    <section class="product-card">
+    <section class="product-card overview-identity">
       <div class="application-heading">
         <div>
-          <h2 id="server-name"></h2>
-          <p id="game-address"></p>
+          <div class="overview-line"><h2 id="server-name"></h2><span data-readiness></span></div>
+          <div class="overview-line"><span id="game-address"></span><button type="button" data-copy-address hidden>Copy address</button></div>
         </div>
         <div data-actions class="application-actions"></div>
       </div>
       <div data-fields class="application-metrics"></div>
     </section>
-    <section class="product-card">
-      <h2>Current operations</h2>
-      <div id="jobs"></div>
+    <section class="product-card overview-history" hidden>
+      <div class="overview-line"><h2>Performance</h2><small data-window></small></div>
+      <div data-trends class="application-metrics"></div>
     </section>
+    <div class="overview-details">
+      <section class="product-card">
+        <div class="overview-line"><h2>Recent activity</h2><a href="#logs" hidden>Logs</a><a href="#operations" hidden>Operations</a></div>
+        <div id="jobs"></div>
+      </section>
+      <section class="product-card" data-protection hidden>
+        <div class="overview-line"><h2>Backup health</h2><a href="#backups">Backups</a></div>
+        <div data-health>Checking backups…</div>
+      </section>
+    </div>
   </div>
 </template>
 <template id="resource">
@@ -55,6 +65,7 @@
       </button>
     </div>
     <p id="settings-note" role="status"></p>
+    <p role="status" data-draft hidden>Unsaved changes</p>
     <form data-configuration class="settings-form">
       <div data-settings-fields></div>
       <button class="primary" type="submit"></button>

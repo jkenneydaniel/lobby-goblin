@@ -7,7 +7,7 @@ const text=(value,max=500)=>typeof value==='string'&&value.length>0&&value.lengt
 const identifier=value=>typeof value==='string'&&/^[a-z][a-z0-9-]{0,63}$/.test(value);
 const key=value=>typeof value==='string'&&/^[A-Za-z][A-Za-z0-9_.-]{0,127}$/.test(value)&&!value.split('.').some(part=>['__proto__','constructor','prototype'].includes(part));
 const components=new Set(['overview','resource','table','logs','settings','backups','accounts','mod-library','diagnostics','operations','extension']);
-const formats=new Set(['text','bytes','percent','integer','minutes']);
+const formats=new Set(['text','bytes','percent','integer','minutes','health']);
 function keys(value,allowed,owner){
   assert(object(value)&&Object.keys(value).every(name=>allowed.includes(name)),`Unsupported ${owner} field.`);
 }
@@ -86,13 +86,7 @@ export function validateApplicationPresentation(module){
       keys(options,['source','fields','empty','heading','actionLabels','actionAvailability',...(screen.component==='table'?['collection','refreshLabel','availableKey','messageKey','forms','rowActions']:[])],'data component');
       if(screen.component!=='overview')source(options.source);
       else assert(options.source===undefined,'Overview uses the common status model.');
-      assert(Array.isArray(options.fields)&&options.fields.length<=16,'Invalid component fields.');
-      const seen=new Set(),ids=new Set();
-      for(const field of options.fields){
-        keys(field,['key','label','format','id'],'display field');
-        assert(key(field.key)&&text(field.label,100)&&(!field.format||formats.has(field.format))&&(!field.id||identifier(field.id))&&!seen.has(field.key),'Invalid display field.');seen.add(field.key);
-        if(field.id){assert(!ids.has(field.id)&&!['server-name','game-address','jobs','page-title','settings-note','settings','logs','auth'].includes(field.id),'Conflicting display field ID.');ids.add(field.id);}
-      }
+      validateDisplayFields(options.fields);
       for(const name of ['empty','heading'])assert(options[name]===undefined||text(options[name]),'Invalid component text.');
       if(screen.component==='table'){
         assert(key(options.collection)&&text(options.refreshLabel,100),'Invalid table component.');
@@ -185,4 +179,14 @@ export function validateApplicationPresentation(module){
 
 export function presentationScreens(presentation){
   return presentation.screens.map(({component:_component,options:_options,routes:_routes,subroutes:_subroutes,contentPermission:_contentPermission,...navigation})=>navigation);
+}
+
+export function validateDisplayFields(fields){
+  assert(Array.isArray(fields)&&fields.length<=16,'Invalid component fields.');
+  const seen=new Set(),ids=new Set();
+  for(const field of fields){
+    keys(field,['key','label','format','id'],'display field');
+    assert(key(field.key)&&text(field.label,100)&&(!field.format||formats.has(field.format))&&(!field.id||identifier(field.id))&&!seen.has(field.key),'Invalid display field.');seen.add(field.key);
+    if(field.id){assert(!ids.has(field.id)&&!['server-name','game-address','jobs','page-title','settings-note','settings','logs','auth'].includes(field.id),'Conflicting display field ID.');ids.add(field.id);}
+  }
 }

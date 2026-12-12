@@ -593,7 +593,12 @@ test('table distinguishes public applications from games and scopes dialog actio
   await expect(app.getByRole('link', {name: 'Open application', exact: true})).toHaveAttribute('rel', 'noopener noreferrer');
   await app.getByRole('button', {name: 'Copy address', exact: true}).click();
   await expect(page.locator('#error')).toHaveText('Clipboard unavailable. Select and copy the address shown in the server details.');
-  await expect(app).toContainText('factory.example.test:35000');
+  const fallback = app.locator('.server-detail-panel');
+  await expect(fallback).toBeVisible();
+  await expect(fallback).toContainText('factory.example.test:35000');
+  await expect(app.locator('summary')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(fallback).toBeHidden();
   await expect(app.locator('.server-players')).toHaveText('—');
   await expect(app.getByRole('link', {name: 'Open server', exact: true})).toHaveCount(0);
   const other = table.getByRole('row').filter({has: page.getByRole('rowheader', {name: 'Other factory <crew>', exact: true})});
@@ -607,6 +612,9 @@ test('table distinguishes public applications from games and scopes dialog actio
   await expect(page.locator('#remove input[name="hostId"]')).toHaveValue(remote);
   await expect(page.locator('#remove input[name="serverId"]')).toHaveValue(state.remote[0].id);
   await page.locator('#cancel-remove').click();
+  await other.locator('summary').click();
+  await app.locator('summary').click();
+  await expect(app.getByRole('button', {name: 'Remove', exact: true})).toBeEnabled();
   state.hosts[0].connected = false; await page.clock.fastForward(6000);
   await expect(app.getByRole('link', {name: 'Open application', exact: true})).toHaveCount(0);
   await expect(app.getByRole('button', {name: 'Remove', exact: true})).toBeDisabled();

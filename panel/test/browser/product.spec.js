@@ -28,6 +28,10 @@ const test = base.extend({
     expect(external, 'Unexpected external requests').toEqual([]);
   },
 });
+async function mySignIn(page) {
+  await openFleetMenu(page);
+  await page.getByRole('link',{name:'My sign-in'}).click();
+}
 const nav = (page) => page.getByRole('navigation', {name: /navigation/});
 
 async function softwareFixture(page, {phase = 'ready', framework = 'none', expired = false, running = false} = {}) {
@@ -781,7 +785,7 @@ test('a non-game definition shares configuration, services, logs, accounts and o
     .click();
   await expect(page.locator('#connection-state')).toHaveText('Stopped');
   await followPanelLink(page, 'Accounts');
-  await page.getByRole('button',{name:'My sign-in'}).click();
+  await mySignIn(page);
   await expect(
     page.getByRole('heading', {name: 'Signed-in sessions', exact: true}),
   ).toBeVisible();
@@ -1364,7 +1368,7 @@ for (const remote of [false, true])
     await page.getByRole('button', {name: 'Sign in', exact: true}).click();
     await expect(page.locator('#shell')).toBeVisible();
     await expect(page).toHaveURL(origins.fleet + prefix + '/#accounts');
-    if (remote) await page.getByRole('button', {name:'My sign-in'}).click();
+    if (remote) await mySignIn(page);
     await expect(
       page.getByRole('heading', {name: 'Signed-in sessions', exact: true}),
     ).toBeVisible();
@@ -1480,7 +1484,7 @@ for (const game of ['factorio', 'rust', 'fleet']) {
       ).toBeVisible();
       await expect(page.locator('[data-users]')).toBeVisible();
       await expect(page.locator('[data-password]')).toBeHidden();
-      await page.getByRole('button',{name:'My sign-in'}).click();
+      await mySignIn(page);
       await expect(
         page.getByText('This session', {exact: false}),
       ).toBeVisible();
@@ -1544,7 +1548,7 @@ test('password confirmation and renewed CSRF are shared by the scoped account pa
     return route.fulfill({json: {token: 'synthetic-renewed-invitation'}});
   });
   await factorio(page, '#accounts');
-  await page.getByRole('button',{name:'My sign-in'}).click();
+  await mySignIn(page);
   await page
     .getByLabel('Current password', {exact: true})
     .fill('old-fixture-password');
@@ -3128,4 +3132,141 @@ test('audit history replaces rows per cursor and retains the submitted search un
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('fixture.action.99');
   expect(reads.at(-1)).toEqual({search: 'fixture.action.99', before: 101, source: 'operation-audit'});
+});
+
+test('Overview shows authorized observations and switches equivalent sections by host', async ({page},info)=>{
+  const host='c'.repeat(32),id='d'.repeat(32);
+  const server={id,name:'South factory',game:'factorio',state:'installed'};
+  await page.route(origins.factorio+'/api/hosts',route=>route.fulfill({json:{hosts:[
+    {id:host,name:'Remote',connected:true},{name:'Home',local:true,connected:true}
+  ]}}));
+  await page.route(origins.factorio+'/api/hosts/'+host+'/servers',route=>route.fulfill({json:{servers:[server,{...server,name:'Gone',state:'removed'}]}}));
+  await page.route(origins.factorio+'/api/servers',route=>route.fulfill({json:{servers:[{...server,name:'Local world',game:'rust'}]}}));
+  await page.route('**/api/backups',route=>route.fulfill({json:{health:{count:2,verifiedCount:1,latestAt:'2026-10-20T02:00:00Z',nextScheduledAt:'2026-10-20T08:00:00Z'},schedule:{enabled:true}}}));
+  await page.route('**/api/jobs?*',route=>route.fulfill({json:{
+    jobs:[],active:null,recent:new URL(route.request().url()).searchParams.has('recent')?[{id:'jobs:x',action:'save',state:'succeeded',message:'Synthetic save completed',updated:'2026-10-20T03:00:00Z'}]:[]
+  }}));
+  await page.clock.install();
+  await factorio(page);
+  await expect(page.locator('#jobs')).toContainText('Synthetic save completed');
+  await expect(page.locator('[data-action=start]')).toBeHidden();
+  await expect(page.locator('[data-health]')).toContainText('Next scheduled');
+  await expect(page.locator('[data-health]')).toContainText('1 verified archive');
+  await page.clock.runFor(6500);
+  await expect(page.locator('[data-trends] svg').first()).toBeVisible();
+  await page.screenshot({path:info.outputPath('overview.png')});
+  await followPanelLink(page,'Settings');
+  await page.locator('#application-sections a[href="#settings/updates"]').click();
+  await expect(page.getByRole('heading',{name:'Updates',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Switch server'}).click();
+  const dialog=page.getByRole('dialog');
+  await expect(dialog.getByRole('link',{name:/South factory/})).toHaveAttribute('href','/hosts/'+host+'/servers/'+id+'/#settings/updates');
+  await expect(dialog.getByRole('link',{name:/Local world/})).toHaveAttribute('href','/servers/'+id+'/#overview');
+  await expect(dialog.getByText(/Gone/)).toHaveCount(0);
+  await dialog.getByRole('searchbox').fill('remote');
+  await expect(dialog.getByRole('link',{name:/Local world/})).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.route('**/api/backups',route=>route.fulfill({json:{
+    health:{count:0,alerts:['No recent backup']},schedule:{enabled:false}
+  }}));
+  await followPanelLink(page,'Overview');
+  await expect(page.locator('[data-health]')).toContainText('No recent backup');
+  await expect(page.locator('[data-health]')).toContainText('Schedule off');
+});
+
+test('member switcher uses assigned inventory and Overview avoids forbidden reads',async({page})=>{
+  const reads=[];
+  page.on('request',request=>{const path=new URL(request.url()).pathname;if(/\/api\/(hosts|servers|backups|operations)$/.test(path))reads.push(path);});
+  await page.route('**/api/session',route=>route.fulfill({json:{username:'Assigned',role:'member',permissions:['server.view']}}));
+  await page.route('**/api/assigned-servers',route=>route.fulfill({json:{servers:[
+    {name:'Granted',game:'factorio',manageUrl:scope+'/'},
+    {name:'Invalid',game:'factorio',manageUrl:'https://example.test/'}
+  ]}}));
+  await page.goto(origins.factorio+scope+'/#overview');
+  await expect(page.locator('[data-protection]')).toBeHidden();
+  await page.getByRole('button',{name:'Switch server'}).click();
+  await expect(page.getByRole('link',{name:/Granted/})).toHaveAttribute('href',scope+'/#overview');
+  await expect(page.getByText('Invalid')).toHaveCount(0);
+  expect(reads).toEqual([]);
+});
+
+test('people filters and saved-access comparison work without changing any grants',async({page},info)=>{
+  await login(page,'fleet','Preview');
+  await followPanelLink(page,'Accounts');
+  const search=page.getByRole('searchbox',{name:'Search accounts'});
+  await search.fill('Viewer');
+  await expect(page.locator('.account-entry:visible')).toHaveCount(1);
+  await page.getByLabel('Filter by role').selectOption('member');
+  await expect(page.locator('[data-no-users]')).toBeVisible();
+  await search.clear();
+  await expect(page.locator('.account-entry:visible')).toHaveCount(1);
+  await page.locator('.account-entry:visible summary').click();
+  const drawer=page.getByRole('dialog',{name:'Manage Assigned'});
+  await expect(drawer).toBeVisible();
+  await drawer.getByText('Edit server access').click();
+  await page.getByText('Compare saved access across servers').click();
+  const matrix=page.getByRole('region',{name:'Saved server access'});
+  await expect(matrix.getByRole('table')).toBeVisible();
+  await expect(matrix).toContainText('Allowed');
+  await expect(matrix).toContainText('Friday factory');
+  const draft=page.locator('[data-assignments] [data-draft]');
+  const permission=page.locator('[data-assignments] [value="settings.read"]');
+  await permission.click();
+  await expect(draft).toBeVisible();
+  await permission.click();
+  await expect(draft).toBeHidden();
+  await matrix.scrollIntoViewIfNeeded();
+  await page.screenshot({path:info.outputPath('access-matrix.png')});
+  await mySignIn(page);
+  await expect(page.locator('[data-password]')).toBeVisible();
+});
+
+test('opening another account from People clears the previous access draft indicator',async({page})=>{
+  await page.route('**/api/accounts',async route=>{
+    const response=await route.fetch();
+    const accounts=await response.json();
+    accounts.users.push({username:'Second',role:'member',grants:{}});
+    await route.fulfill({response,json:accounts});
+  });
+  await login(page,'fleet','Preview');
+  await followPanelLink(page,'Accounts');
+  await page.getByRole('button',{name:'Server access',exact:true}).click();
+  const form=page.locator('[data-assignments]');
+  await form.locator('[value="settings.read"]').click();
+  await expect(form.locator('[data-draft]')).toBeVisible();
+  await page.getByRole('button',{name:'People',exact:true}).click();
+  await page.locator('.account-entry summary').filter({hasText:'Second'}).click();
+  await page.getByRole('button',{name:'Edit server access'}).click();
+  await expect(form.locator('[name=username]')).toHaveValue('Second');
+  await expect(form.locator('[value="settings.read"]')).not.toBeChecked();
+  await expect(form.locator('[data-draft]')).toBeHidden();
+});
+
+test('Laravel Overview uses the combined health check, web address and container readings', async ({page},info)=>{
+  const {selectedApplication}=await import('../../applications/index.js');
+  const {publicContract}=await import('../../core/game-contract.js');
+  await page.route('**/application-definition.json',route=>route.fulfill({json:publicContract(selectedApplication('laravel'))}));
+  await page.route('**/api/status',route=>route.fulfill({json:{
+    name:'Synthetic Laravel',connection:'app.example.test:8080',running:true,ready:true,summary:{state:'ready'},
+    services:[{id:'web',ready:true}],cpu:3.1,memory:104857600
+  }}));
+  await page.goto(origins.application);
+  await page.getByLabel('Username',{exact:true}).fill('Owner');
+  await page.getByLabel('Password',{exact:true}).fill('application-preview-password');
+  await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  await expect(page.locator('#game-address')).toHaveText('app.example.test:8080');
+  await expect(page.locator('[data-fields]')).toContainText('HTTP, worker & scheduler (combined)');
+  await expect(page.locator('[data-fields]')).toContainText('Healthy');
+  await expect(page.locator('[data-trends]')).toContainText('100.0 MiB');
+  await expect(page.locator('[data-trends]')).not.toContainText('Players');
+  await page.screenshot({path:info.outputPath('laravel.png')});
+});
+
+test('Rust Overview shows its map, capacity, FPS and uptime',async({page},info)=>{
+  await login(page,'rust');
+  await expect(page.locator('[data-fields]')).toContainText('Procedural Map');
+  await expect(page.locator('[data-fields]')).toContainText('206 min');
+  await expect(page.locator('[data-trends] #fps')).toHaveText('61');
+  await page.screenshot({path:info.outputPath('rust.png')});
 });
