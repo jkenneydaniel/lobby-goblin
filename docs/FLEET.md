@@ -146,8 +146,10 @@ limits are managed separately. Read-only accounts can view allocations.
 Servers and Snapshot library show the inventory before live status checks finish.
 Up to four servers are checked at a time. While one is slow, the others can
 still report their status. If a host disconnects, its last known inventory stays
-visible with management actions disabled. Status and resource readings from
-before the disconnect are discarded. An open removal, snapshot publication or
+visible with management actions disabled. Old server status and resource readings
+are discarded. If the panel cannot refresh the host list, Hosts keeps the last
+CPU reading marked stale and the link to each previously available server list.
+An open removal, snapshot publication or
 resource edit checks its target again when submitted.
 
 ## Snapshot library on each host

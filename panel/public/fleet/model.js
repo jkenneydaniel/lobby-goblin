@@ -78,7 +78,12 @@ export function createFleetModel({
           snapshot = {
             ...empty(),
             games: snapshot.games,
-            hosts: snapshot.hosts.map((host) => ({...host, connected: false})),
+            hostClockOffset: snapshot.hostClockOffset,
+            hosts: snapshot.hosts.map((host) => ({
+              ...host,
+              inventoryStale: host.connected,
+              connected: false,
+            })),
             servers: snapshot.servers.map((item) => ({
               ...item,
               unavailable: true,
@@ -97,6 +102,7 @@ export function createFleetModel({
     if (!current(version, user)) return snapshot;
     const hosts = roster.map((host) => ({
       ...host,
+      inventoryStale: false,
       snapshotsUnavailable: false,
     }));
     const packages = new Map(applications.map((app) => [app.id, app]));
