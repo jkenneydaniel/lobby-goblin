@@ -213,6 +213,7 @@ export function publicContract(module) {
     routes: module.contract.routes,
     screens: module.contract.screens,
     policy: module.contract.policy,
+    ...(module.fleet?.overview ? {overview:module.fleet.overview} : {}),
     ...(module.presentation ? {presentation: module.presentation} : {}),
     ...(module.application ? {application: module.application} : {}),
   };

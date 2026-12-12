@@ -71,6 +71,8 @@ export function createSettingsViews(getState, ui) {
     if (status.software?.mode === 'runtime') {
       const view = template('software-updates');
       text(view, '[data-part=software-version]', status.version);
+      if (status.softwareRecovery?.required)
+        part(view, '.version-decision').hidden = true;
       if (status.softwareRecovery?.required) {
         part(view, '#software-update-form').hidden = true;
         const warning = part(view, '[data-part=software-recovery]');
@@ -122,6 +124,13 @@ export function createSettingsViews(getState, ui) {
       return view;
     }
     const view = template('updates');
+    part(view, '[data-part=mods]').hidden = !can('mods.manage');
+    if (
+      updateState?.jobs?.some((job) =>
+        ['running', 'queued', 'failed', 'interrupted'].includes(job.state),
+      )
+    )
+      part(view, '.update-history').open = true;
     text(view, '[data-part=current]', release.current);
     if (release.available) {
       text(view, '[data-part=latest]', release.latest?.tag);

@@ -261,7 +261,12 @@ function selectView(destination) {
   for (const item of navigation) {
     document.getElementById(item.id + '-view').hidden = item.id !== next;
   }
-  return screenRouter.open(next, {route});
+  const opened = screenRouter.open(next, {route});
+  if (next === 'access' && parameters === 'security')
+    void opened.then(() =>
+      $('#accounts .account-workspace')?.dispatchEvent(new Event('security')),
+    );
+  return opened;
 }
 async function refresh() {
   if (!session || needsWelcome()) return;

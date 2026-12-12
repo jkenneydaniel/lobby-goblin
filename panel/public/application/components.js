@@ -1,3 +1,4 @@
+import {createOverview} from './overview.js';
 import {slicePage, paintListPageControls} from '../shared/list-pages.js';
 import {mountOperationHistory} from '../shared/operation-history.js';
 import {formatBytes} from '../shared/view.js';
@@ -19,6 +20,12 @@ const read = (value, key) =>
     );
 function display(value, format) {
   if (value == null) return '—';
+  if (format === 'health')
+    return value === true
+      ? 'Healthy'
+      : value === false
+        ? 'Not ready'
+        : 'Unknown';
   if (format === 'bytes') return formatBytes(value);
   if (format === 'percent')
     return Number.isFinite(value) ? value.toFixed(1) + '%' : '—';
@@ -38,6 +45,7 @@ export function createApplicationComponents({
   contract,
   clone,
   getStatus,
+  observations,
   getSession,
   sessionController,
   operations,
@@ -138,48 +146,26 @@ export function createApplicationComponents({
           ...extensionContext,
         });
     } else if (screen.component === 'overview')
-      factories[screen.id] = () => ({
-        mount(ctx) {
-          paint(ctx, 'overview');
-          actionButtons(ctx, screen);
-          this.refresh(ctx);
-        },
-        refresh(ctx) {
-          const value = getStatus();
-          setBusy(ctx, screen);
-          if (!value) return;
-          ctx.root.querySelector('#server-name').textContent =
-            value.name || contract.name;
-          ctx.root.querySelector('#game-address').textContent =
-            value.connection || '';
-          metrics(ctx, options.fields, value);
-          const resume = ctx.root.querySelector('[data-onboarding-resume]');
-          resume.hidden = !(
-            presentation.onboarding &&
-            getSession()?.role === 'admin' &&
-            getSession().onboarding?.completed === false
-          );
-          if (!resume.hidden) {
-            const link = resume.querySelector('a');
-            link.href = '#' + presentation.onboarding.screen;
-            link.textContent = presentation.onboarding.resumeLabel;
-          }
-          const list = ctx.root.querySelector('#jobs');
-          list.replaceChildren();
-          for (const job of operations.jobs.slice(0, 8)) {
-            const row = clone('operation');
-            row.querySelector('[data-action]').textContent =
-              contract.actions[job.action]?.label || job.action;
-            row.querySelector('[data-message]').textContent = job.message;
-            row.querySelector('[data-time]').textContent =
-              new Date(job.started).toLocaleString() + ' · ' + job.actor;
-            row.querySelector('[data-state]').textContent = job.state;
-            list.append(row);
-          }
-          if (!operations.jobs.length)
-            list.textContent = 'No operations in progress or needing review.';
-        },
-      });
+      factories[screen.id] = () =>
+        createOverview({
+          presentation,
+          contract,
+          getSession,
+          getStatus,
+          operations,
+          observations,
+          notify,
+          clone,
+          display,
+          metrics,
+          read,
+          options,
+          setup(ctx) {
+            paint(ctx, 'overview');
+            actionButtons(ctx, screen);
+          },
+          syncActions: (ctx) => setBusy(ctx, screen),
+        });
     else if (screen.component === 'resource')
       factories[screen.id] = () => {
         async function load(ctx) {
@@ -545,6 +531,7 @@ export function createApplicationComponents({
               ? 'Settings changed while you were away. Your draft is retained; reload before saving it.'
               : settings.message || options.description;
           fields(ctx);
+          ctx.root.querySelector('[data-draft]').hidden = !draft;
           update(ctx);
         }
         return {
@@ -569,7 +556,14 @@ export function createApplicationComponents({
                 await load(ctx);
               },
             );
+            ctx.on(window, 'beforeunload', (event) => {
+              if (draft) {
+                event.preventDefault();
+                event.returnValue = true;
+              }
+            });
             ctx.on(form, 'input', () => {
+              ctx.root.querySelector('[data-draft]').hidden = false;
               if (settings)
                 draft = {
                   values: values(ctx, true),

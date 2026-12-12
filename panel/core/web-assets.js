@@ -13,6 +13,7 @@ export const sharedAssets = Object.freeze({
   '/application/app.js':['application/app.js','text/javascript; charset=utf-8'],
   '/application/host.js':['application/host.js','text/javascript; charset=utf-8'],
   '/application/definition.js':['application/definition.js','text/javascript; charset=utf-8'],
+  '/application/overview.js':['application/overview.js','text/javascript; charset=utf-8'],
   '/application/components.js':['application/components.js','text/javascript; charset=utf-8'],
   '/application/templates.js':['application/templates.js','text/javascript; charset=utf-8'],
   '/application/templates.html':['application/templates.html','text/html; charset=utf-8'],

@@ -214,14 +214,24 @@ and operation/busy adapters rather than importing a game entry point.
 
 | Browser component | Owns |
 | --- | --- |
+| `public/shell.js` | Shared sidebar, account shortcut and server switcher. Assigned accounts use only their assigned inventory. |
+| `public/application/overview.js` | Scoped identity, permitted controls, workload fields, performance samples, activity and backup health |
 | `public/shared/session.js` | Current session, bootstrap, sign-in/registration, password renewal and sign-out |
 | `public/shared/operations.js` | Accepted operation tracking, polling, recovery callbacks, busy state and completion after the backend releases its lock; never replays work |
 | `public/shared/accounts.js` | Password confirmation, signed-in sessions, invitations and account administration for all three panels |
 | `public/shared/backups.js`, `public/backup-retention.js` | Archive listing/verification/download, schedule and cleanup forms; Factorio opts into restore, Rust opts into interruption consent |
 | `public/shared/view.js`, `public/workflows.css` | Escaping, common value formatting and shared workflow presentation |
-| `applications/factorio/public/factorio/*-views.js` | Overview, worlds, map, players/activity and settings/update rendering through explicit state/helper inputs |
+| `applications/factorio/public/factorio/*-views.js` | Worlds, map, players/activity and settings/update rendering through explicit state/helper inputs |
 | `applications/rust/public/rust/mods-page.js` | Framework review, plugin controls/configuration and local review state |
 | `public/fleet/creation.js`, `public/fleet/host-settings.js` | Catalogue-driven creation and host-budget drafts, revision conflicts and reload/save behavior |
+
+Overview uses existing status polls for at most 61 observations over five
+minutes in the current tab. Only aggregate readings are retained. Losing the
+session or status clears these samples. The administrator progress request
+can include five recent job summaries from the loaded job list via `recent=1`.
+Loading full history remains an explicit Operations screen action. The scoped
+backup summary refreshes on entry, after operations and at minute intervals
+while Overview is open.
 
 Account and backup components are disposed on navigation/session loss so stale
 loads cannot replace a newer screen. Backup completion preserves an unsaved

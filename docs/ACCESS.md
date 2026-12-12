@@ -11,13 +11,18 @@ access, including each game's historical restrictions. They are not automaticall
 converted into restricted accounts.
 
 Invite a new **Assigned servers** account, or explicitly change an existing
-account to that role. It starts with no server access. In **Accounts → Server
-permissions**, choose the account, server and permitted tools, then confirm.
+account to that role. It starts with no server access. In **Accounts → People**,
+filter by name or role and choose **Manage** to change a role or edit assignments.
+Pending invitations can also be revoked from this list.
+
+In **Accounts → Server access**, select an account. **Compare saved access
+across servers** shows its saved grants, excluding unsaved checkbox edits.
+Choose a server and permitted tools, then confirm **Save server access**.
 Every assignment needs `server.view`; no wildcard or host-wide grant exists.
 Account and host administration, server creation/removal, snapshots, panel/agent
 software updates, general operation recovery and mod-provider credentials remain
-administrator-only. An account can still change its own password, inspect its own
-sessions and sign out other sessions.
+administrator-only. Open **My sign-in** at the bottom of the sidebar to change
+your password, inspect your own sessions or sign out other sessions.
 
 | Permission | Access |
 | --- | --- |

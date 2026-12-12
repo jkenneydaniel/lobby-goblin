@@ -45,7 +45,13 @@ export function createUpdateWorkflow({
       return false;
     const section = $('#panel-updates');
     if (section) {
+      const opened = [...section.querySelectorAll('details[open]')].map(
+        (d) => d.querySelector('summary').textContent,
+      );
       section.replaceWith(releaseView());
+      for (const d of document.querySelectorAll('#panel-updates details'))
+        if (opened.includes(d.querySelector('summary').textContent))
+          d.open = true;
       bindUpdates();
       return true;
     }
@@ -136,7 +142,13 @@ export function createUpdateWorkflow({
           .request('/application-releases')
           .then((data) => {
             if (!ctx.isCurrent() || !form.isConnected) return;
-            const choices = (data.stale ? [] : data.choices).filter(
+            if (!Array.isArray(data?.choices) || data.stale)
+              throw Error(
+                data?.error ||
+                  'Release catalogue unavailable. Reopen Updates to retry.',
+              );
+            $('[data-part=stable]').textContent = data.stable || 'Unknown';
+            const choices = data.choices.filter(
               (choice) => choice.kind === 'software',
             );
             select.replaceChildren(
@@ -174,7 +186,16 @@ export function createUpdateWorkflow({
                   (value) => value.version === select.value,
                 ),
                 link = form.querySelector('[data-part=software-notes]');
-              link.hidden = !choice;
+              $('[data-part=selection]').textContent = !choice
+                ? 'Choose a release'
+                : !installedVersion
+                  ? 'Unknown'
+                  : choice.version === installedVersion
+                    ? 'Installed'
+                    : compareVersions(choice.version, installedVersion) < 0
+                      ? 'Downgrade to ' + choice.version
+                      : 'Upgrade to ' + choice.version;
+              link.hidden = !choice || !choice.notesUrl;
               if (choice) link.href = choice.notesUrl;
               button.disabled =
                 !choice ||
@@ -195,9 +216,12 @@ export function createUpdateWorkflow({
             choose();
           })
           .catch((error) => {
-            if (ctx.isCurrent())
+            if (ctx.isCurrent() && form.isConnected) {
+              $('[data-part=stable]').textContent = 'Unavailable';
+              select.replaceChildren(new Option('Catalogue unavailable', ''));
               form.querySelector('[data-part=software-status]').textContent =
                 error.message;
+            }
           });
         listen(form, 'submit', (event) => {
           event.preventDefault();

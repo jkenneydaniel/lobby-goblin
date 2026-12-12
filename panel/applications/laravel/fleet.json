@@ -1,3 +1,8 @@
 {
+  "overview": [
+    {"key":"services.0.ready","format":"health","label":"HTTP, worker & scheduler (combined)"},
+    {"key":"cpu","label":"CPU","format":"percent"},
+    {"key":"memory","label":"Memory","format":"bytes"}
+  ],
   "webProtocol": "http"
 }

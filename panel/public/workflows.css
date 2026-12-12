@@ -718,3 +718,104 @@
     font-size: 0.85rem;
   }
 }
+.account-workspace .people-filter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.account-workspace .people-filter :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+}
+.account-workspace .account-role small {
+  display: block;
+  font-size: 0.8rem;
+}
+body .account-workspace .account-drawer {
+  margin: 0 0 0 auto;
+  max-height: 100dvh;
+  height: 100dvh;
+  border-radius: 0;
+  width: min(92vw, 25rem);
+}
+.account-drawer form {
+  margin-bottom: 2rem;
+  justify-content: end;
+}
+.account-workspace .account-drawer .account-options {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0;
+}
+.account-workspace .account-drawer form button {
+  background: var(--product-bg);
+  color: var(--product-text);
+}
+.account-workspace .account-drawer .account-options button {
+  margin: 0;
+  text-align: left;
+}
+.account-workspace .account-drawer [data-delete] {
+  margin-top: 2rem;
+}
+.permission-comparison {
+  min-width: 0;
+  max-width: 100%;
+  grid-column: 1/-1;
+}
+.permission-comparison summary {
+  cursor: pointer;
+  color: var(--product-accent);
+}
+.permission-comparison .table-wrap {
+  overflow: auto;
+  max-height: 50vh;
+  margin-top: 1rem;
+}
+.permission-comparison table {
+  min-width: 100%;
+  border-spacing: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.permission-comparison th {
+  min-width: 8.5rem;
+  max-width: 12rem;
+}
+.permission-comparison th:first-child {
+  width: clamp(8rem, 34vw, 14rem);
+  min-width: 8rem;
+  max-width: 14rem;
+}
+.permission-comparison thead th:first-child {
+  left: 0;
+  z-index: 2;
+}
+.permission-comparison :is(th, td) {
+  padding: 0.5rem 0.8rem;
+  text-align: left;
+  border-bottom: 1px solid var(--product-line);
+}
+.permission-comparison thead th {
+  position: sticky;
+  top: 0;
+  background: var(--product-surface);
+}
+.permission-comparison tbody th {
+  position: sticky;
+  left: 0;
+  background: var(--product-bg);
+}
+@container accounts (max-width:680px) {
+  .account-workspace .account-switch {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .account-workspace .account-switch button:nth-child(n) {
+    grid-column: auto;
+  }
+  .account-workspace .people-filter {
+    grid-template-columns: minmax(0, 1fr) 44%;
+  }
+}

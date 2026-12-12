@@ -8,7 +8,8 @@ import crypto from 'node:crypto';
 import {encodeMapPayload,mapPayloadFormat} from '../applications/factorio/public/map-payload.js';
 import {mapPayloadFixture} from './map-payload-fixture.js';
 import {web as factorioWeb} from '../applications/factorio/web.js';
-import {factorio} from '../applications/factorio/index.js';
+import {selectedApplication} from '../applications/index.js';
+const factorio=selectedApplication('factorio');
 import {publicContract} from '../core/game-contract.js';
 import {sharedAssets} from '../core/web-assets.js';
 import fs from 'node:fs/promises';
@@ -48,6 +49,7 @@ data.worlds={worlds:[{id:'demo-current',name:snapshot.world,relative:snapshot.wo
 if(process.env.UI_POPULATED==='1'){
   status.players=['Daniel','Alex'];status.paused=false;status.name='Copper Coast';status.currentWorld='Copper Coast.zip';snapshot.world=status.currentWorld;status.playtime='12 hours';status.cpu=8.2;status.memory=1288490188;
   data.jobs.jobs=[['save','Save completed. The world is ready for your next session.'],['backup','Backup archive verified. Keep a copy on another device.'],['settings','Server settings updated. Autosave every 5 minutes.'],['start','Factorio 2.0.77 is ready.']].map(([action,message],i)=>({id:'fixture-'+i,action,message,state:'succeeded',started:new Date(Date.now()-(i+1)*60000).toISOString(),finished:new Date(Date.now()-(i+1)*60000).toISOString()}));
+  data.jobs.recent=data.jobs.jobs;
   const backup={relative:'Demo-backup.zip',modified:new Date(Date.now()-720000).toISOString(),size:24500000,validation:{ok:true,checked:snapshot.created}};backups.push(backup);data.backups.health=summarizeBackups(backups,schedule,[],null);
   data.logs={text:'Isolated UI fixture. No connection to a game server.\nFactorio 2.0.77 · Synthetic ready state.\nSaving finished (simulated).'};
   data.worlds.worlds=[{id:'demo-current',name:'Copper Coast',relative:'Copper Coast.zip',current:true,kind:'active',modified:snapshot.created,size:12400000},{id:'demo-archive',name:'Railway Island',relative:'panel-worlds/Railway Island.zip',current:false,kind:'archive',modified:snapshot.created,size:8900000},{id:'demo-autosave',name:'_autosave1',relative:'_autosave1.zip',current:false,kind:'autosave',modified:snapshot.created,size:12400000}];

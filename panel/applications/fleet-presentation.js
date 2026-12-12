@@ -1,3 +1,4 @@
+import {validateDisplayFields} from '../core/application-presentation.js';
 import {assert} from '../common.js';
 import {freezeDefinition} from '../core/definition-data.js';
 
@@ -10,12 +11,17 @@ export function checkFleetPresentation(definition, data) {
       typeof data === 'object' &&
       !Array.isArray(data) &&
       Object.keys(data).every((key) =>
-        ['icon', 'webProtocol', 'updates'].includes(key),
+        ['icon', 'webProtocol', 'updates', 'overview'].includes(key),
       ) &&
       (icon === undefined ||
         ['server', 'grid-dots', 'shield-check'].includes(icon)),
     'Invalid fleet presentation.',
   );
+  if (data.overview !== undefined) {
+    const screen = definition.presentation.screens.find(s=>s.component==='overview');
+    assert(screen && Array.isArray(data.overview), 'Invalid dashboard fields.');
+    validateDisplayFields([...screen.options.fields,...data.overview]);
+  }
   if (webProtocol !== undefined)
     assert(
       ['http', 'https'].includes(webProtocol) &&

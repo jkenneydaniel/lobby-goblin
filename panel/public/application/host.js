@@ -10,6 +10,7 @@ import {
 } from '../shared/access.js';
 import {mountProductShell} from '../shell.js';
 import {loadApplicationTemplates} from './templates.js';
+import {createObservations} from './overview.js';
 import {createApplicationComponents} from './components.js';
 import {applicationRoutes, resolveApplicationRoute} from './definition.js';
 
@@ -27,6 +28,7 @@ export async function mountApplication({extensions = {}} = {}) {
     epoch = 0,
     currentRoute = null,
     navigationAttempt = 0;
+  const observations = createObservations();
   const callbacks = new Map(),
     providers = [...new Set(Object.values(extensions))];
   for (const provider of providers)
@@ -44,6 +46,7 @@ export async function mountApplication({extensions = {}} = {}) {
     navigationAttempt++;
     router?.reset();
     operations?.reset();
+    observations.reset();
     callbacks.clear();
     for (const provider of providers) provider.onSessionEnd?.();
     status = null;
@@ -104,6 +107,7 @@ export async function mountApplication({extensions = {}} = {}) {
   document.title = 'Lobby Goblin · ' + contract.name;
   shell = mountProductShell({
     game: contract.name,
+    applicationId: presentation.id,
     kind: presentation.kind,
     navigation: contract.screens,
     onboarding: () =>
@@ -132,6 +136,7 @@ export async function mountApplication({extensions = {}} = {}) {
     shell,
     isAdmin: () => user?.role === 'admin',
     includeWorkflows: true,
+    includeRecent: () => currentRoute?.screen.component === 'overview',
     notify,
     onChange: (controller) => {
       shell.attention(
@@ -169,6 +174,7 @@ export async function mountApplication({extensions = {}} = {}) {
       ]);
       if (user !== principal || epoch !== attempt) return;
       status = value;
+      observations.record(value);
       shell.status({...value, activeJob: operations.active});
       $('#connection-warning').textContent =
         value.imageMigration?.message || value.error || '';
@@ -177,6 +183,7 @@ export async function mountApplication({extensions = {}} = {}) {
     } catch (error) {
       if (user !== principal || epoch !== attempt) return;
       status = null;
+      observations.reset();
       shell.status(null);
       $('#connection-state').textContent = 'Controller unavailable';
       $('#connection-warning').textContent = error.message;
@@ -219,6 +226,7 @@ export async function mountApplication({extensions = {}} = {}) {
       },
       contract,
       clone,
+      observations,
       getStatus: () => status,
       getSession: () => user,
       sessionController: session,
@@ -275,7 +283,7 @@ export async function mountApplication({extensions = {}} = {}) {
         root.hidden = root.dataset.view !== id;
         if (root.hidden) root.replaceChildren();
       }
-      shell.active(currentRoute.parent.id);
+      shell.active(currentRoute.parent.id, currentRoute.id);
       shell.session(user);
       $('#page-title').textContent = currentRoute.screen.label;
       document.title =
@@ -296,6 +304,17 @@ export async function mountApplication({extensions = {}} = {}) {
           sections.append(link);
         }
       }
+      if (
+        parent.id === 'settings' &&
+        user.role === 'admin' &&
+        user.onboarding?.completed &&
+        presentation.onboarding
+      ) {
+        const link = document.createElement('a');
+        link.href = '#' + presentation.onboarding.screen;
+        link.textContent = 'Setup';
+        sections.append(link);
+      }
       sections.hidden = !sections.children.length;
       sections.setAttribute('aria-label', parent.label + ' sections');
     },
@@ -315,10 +334,11 @@ export async function mountApplication({extensions = {}} = {}) {
       previous = currentRoute,
       target = resolveApplicationRoute(
         presentation,
-        location.hash,
+        location.hash.replace(/^(#(?:access|accounts))\?security$/, '$1'),
         routeAllowed,
       );
     if (!target) return;
+    const security = location.hash === '#' + target.id + '?security';
     currentRoute = target;
     if (location.hash.slice(1) !== target.path)
       history.replaceState(null, '', pagePath('#' + target.path));
@@ -327,6 +347,10 @@ export async function mountApplication({extensions = {}} = {}) {
       reason: 'reload',
     });
     if (version !== navigationAttempt) return;
+    if (opened && security)
+      content
+        .querySelector('.account-workspace')
+        ?.dispatchEvent(new Event('security'));
     if (!opened) {
       currentRoute = previous;
       if (previous)
@@ -345,6 +369,7 @@ export async function mountApplication({extensions = {}} = {}) {
     epoch++;
     router.reset();
     operations.reset();
+    observations.reset();
     status = null;
     if (
       !location.hash &&

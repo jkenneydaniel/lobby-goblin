@@ -192,7 +192,6 @@ textarea {
 }
 .application-main h1 {
   margin: 0;
-  font-size: clamp(2rem, 4vw, 3.15rem);
   font-weight: 800;
   line-height: 1.15;
   letter-spacing: -0.045em;
@@ -301,4 +300,121 @@ textarea {
   border-color: var(--product-accent);
   color: var(--product-bg);
   font-weight: 600;
+}
+.overview-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+.application-main .overview-line h2 {
+  margin: 0;
+}
+.overview-line small,
+.overview-history small,
+.overview-details p,
+.overview-details small {
+  color: var(--product-muted);
+}
+.overview-line a,
+.overview-line [data-readiness] {
+  color: var(--product-accent);
+  font-size: 0.92rem;
+}
+.application-main .overview-line [data-copy-address] {
+  background: none;
+  padding: 4px;
+  border: 0;
+  color: var(--product-accent);
+  font-size: 0.86rem;
+  min-height: 0;
+  margin: 0;
+}
+.overview-identity .application-metrics {
+  padding-top: 1rem;
+  border-top: 1px solid var(--product-line);
+}
+.overview-identity .application-metrics:empty {
+  display: none;
+}
+.application-main .overview-identity [data-action='stop'] {
+  color: var(--product-error);
+}
+.overview-history .application-metrics,
+.overview-identity .application-metrics {
+  margin-bottom: 0;
+}
+.overview-history svg {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: 0.5rem 0;
+}
+.overview-history path {
+  fill: none;
+  stroke: var(--product-green);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.overview-history [data-trends] > div,
+.overview-details > * {
+  min-width: 0;
+}
+.overview-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(16rem, 1fr);
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+.overview-details .product-card {
+  margin: 0;
+}
+.overview-details .product-card:has(+ [hidden]) {
+  grid-column: 1/-1;
+}
+.overview-details .overview-line {
+  margin-bottom: 0.9rem;
+}
+.overview-details .application-operation {
+  padding: 0.6rem 0;
+}
+.overview-details [data-state].warning,
+.overview-details [data-health] p.warning {
+  color: var(--product-error);
+}
+.overview-identity [data-fields] > div:only-child {
+  grid-column: 1/-1;
+}
+.overview-details [data-state] {
+  color: var(--product-muted);
+}
+.overview-details [data-health] p {
+  margin: 0.5rem 0;
+}
+@media (max-width: 1040px) {
+  .overview-details {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .application-main .product-card {
+    padding: 1rem;
+    margin-block: 0.7rem;
+  }
+  .overview-details {
+    gap: 0;
+  }
+  .overview-history [data-trends] > div:last-child:nth-child(odd) {
+    grid-column: 1/-1;
+  }
+  .application-main .overview-identity .application-actions button {
+    flex: 1 1 auto;
+    padding-inline: 0.6rem;
+  }
+  .overview-history .application-metrics {
+    gap: 0.8rem;
+  }
+  .overview-history small {
+    font-size: 0.78rem;
+  }
 }

@@ -116,7 +116,7 @@ export async function createRust(ctx,{rcon=createWebRcon(),readyTimeout=600000,p
     const metrics=await host.metrics(!!info.State?.Running);
     recent={game:'rust',name:live?.Hostname||'Rust server',running:!!info.State?.Running,ready:initialized,state:info.State?.Status||'unknown',
       players:live?.Players??null,maxPlayers:live?.MaxPlayers??null,fps:live?.Framerate??null,uptime:live?.Uptime??null,
-      connection:env.RUST_GAME_ADDRESS||'localhost:28015',identity:config.identity,...metrics,error,activeJob:ctx.active,...(software?{software:await software.status()}:{})};return recent;
+      connection:env.RUST_GAME_ADDRESS||'localhost:28015',identity:config.identity,mapName:typeof live?.Map==='string'?live.Map.slice(0,120):null,...metrics,error,activeJob:ctx.active,...(software?{software:await software.status()}:{})};return recent;
   }
   return {
     operationSources:[...(software?[software.operationSource,frameworkChanges.operationSource]:[]),modLibrary.operationSource,mods.operationSource],

@@ -14,6 +14,7 @@ export function createOperationController({
   shell,
   isAdmin,
   includeWorkflows = false,
+  includeRecent = () => false,
   onChange = () => {},
   onSettled = async () => {},
   onRecovery = async () => {},
@@ -72,6 +73,9 @@ export function createOperationController({
         null
       );
     },
+    get recent() {
+      return snapshot.recent || [];
+    },
     get jobs() {
       return [
         ...snapshot.jobs,
@@ -122,6 +126,7 @@ export function createOperationController({
       const route = operationProgressRoute(
         includeWorkflows && isAdmin(),
         tracking ? [tracking.id] : [],
+        includeRecent(),
       );
       if (reading?.route === route) return reading.pending;
       const entry = {route, pending: request(route)};

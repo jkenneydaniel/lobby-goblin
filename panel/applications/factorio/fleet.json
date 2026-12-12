@@ -1,4 +1,7 @@
 {
+  "overview": [
+    {"key":"autosaveMinutes","label":"Autosave interval (min)","format":"integer"}
+  ],
   "icon": "grid-dots",
   "updates": {"view": "versions", "target": "settings/updates"}
 }

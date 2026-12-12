@@ -29,9 +29,21 @@ export function mountAccounts(
     ${showHeading ? '<h1>Account and access</h1>' : ''}
     ${
       admin
-        ? `<div class="account-switch" role="group" aria-label="Account views">${sections.map(([id, name]) => `<button type="button" data-view="${id}" aria-controls="account-${id}">${name}</button>`).join('')}</div>
+        ? `<div class="account-switch" role="group" aria-label="Account views">${sections
+            .filter(([id]) => id !== 'security')
+            .map(
+              ([id, name]) =>
+                `<button type="button" data-view="${id}" aria-controls="account-${id}">${name}</button>`,
+            )
+            .join('')}</div>
     <section id="account-people" hidden>
       <div class="account-heading"><h2>Panel accounts <span data-total></span></h2><button data-invite-start>+ Invite someone</button></div>
+      <div class="people-filter">
+        <input type="search" data-search-users aria-label="Search accounts" placeholder="Search accounts">
+        <select data-filter-role aria-label="Filter by role"><option value="">All roles</option><option value="admin">Administrator</option><option value="member">Assigned servers</option><option value="viewer">Read-only</option></select>
+      </div>
+      <div data-pending></div>
+      <p data-no-users hidden role="status">No matching accounts or invitations.</p>
       <div data-users>Loading accounts…</div>
     </section>
     <section id="account-permissions" hidden><h2>Assigned-server permissions</h2><div data-server-access></div></section>
@@ -83,7 +95,32 @@ export function mountAccounts(
     show('invites');
     find('[data-invite] select').focus();
   });
+  find('.account-workspace').addEventListener('security', () => {
+    show('security');
+    find('[data-password] input').focus();
+  });
   show(sections[0][0]);
+  function filterPeople() {
+    const search = find('[data-search-users]').value.trim().toLowerCase();
+    const role = find('[data-filter-role]').value;
+    let visible = 0;
+    for (const row of root.querySelectorAll('[data-person]')) {
+      row.hidden = !!(
+        (role && row.dataset.person !== role) ||
+        !row.dataset.search.toLowerCase().includes(search)
+      );
+      if (!row.hidden) visible++;
+    }
+    find('[data-no-users]').hidden = visible > 0;
+  }
+  find('[data-search-users]')?.addEventListener('input', filterPeople);
+  find('[data-filter-role]')?.addEventListener('change', filterPeople);
+  const roleName = (role) =>
+    role === 'admin'
+      ? 'Administrator'
+      : role === 'member'
+        ? 'Assigned servers'
+        : 'Read-only';
   const guard = async (element, work) => {
     element.disabled = true;
     try {
@@ -112,31 +149,54 @@ export function mountAccounts(
       ? value.invitations
           .map(
             (item) =>
-              `<div class="product-row"><span>${item.role === 'admin' ? 'Administrator' : item.role === 'member' ? 'Assigned servers' : 'Read-only'} · expires ${esc(formatDate(item.expires))}</span><button data-revoke="${esc(item.id)}">Revoke</button></div>`,
+              `<div class="product-row"><span>${roleName(item.role)} · expires ${esc(formatDate(item.expires))}</span><button data-revoke="${esc(item.id)}">Revoke</button></div>`,
           )
           .join('')
       : '<p>No unused invitations.</p>';
-    if (invitationsOnly) return;
+    find('[data-pending]').innerHTML = value.invitations
+      .map(
+        (item) =>
+          `<div class="product-row" data-person="${esc(item.role)}" data-search="pending invitation ${roleName(item.role)}"><span>Pending invitation · ${roleName(item.role)}<small>Expires ${esc(formatDate(item.expires))}</small></span><button data-revoke="${esc(item.id)}">Revoke</button></div>`,
+      )
+      .join('');
+    if (invitationsOnly) {
+      filterPeople();
+      return;
+    }
     find('[data-total]').textContent = value.users.length;
     find('[data-users]').innerHTML = value.users
       .map(
         (user) =>
-          `<details class="account-entry" name="account-edit">
+          `<details class="account-entry" name="account-edit" data-person="${esc(user.role)}" data-search="${esc(user.username)} ${roleName(user.role)}">
             <summary><span class="account-initial" aria-hidden="true">${esc(Array.from(user.username)[0].toUpperCase())}</span>
               <strong>${esc(user.username)}${user.username === session.current?.username ? ' <small>(you)</small>' : ''}</strong>
-              <span class="account-role">${user.role === 'admin' ? 'Administrator' : user.role === 'member' ? 'Assigned servers' : 'Read-only'}</span>
+              <span class="account-role">${roleName(user.role)}<small>${user.role === 'member' ? Object.keys(user.grants || {}).length + (Object.keys(user.grants || {}).length === 1 ? ' server' : ' servers') : 'All servers'}</small></span>
               <span class="account-manage">Manage</span>
             </summary>
+            <dialog class="account-drawer" aria-label="Manage ${esc(user.username)}">
+            <form method="dialog"><button>Close</button></form>
+            <h2>${esc(user.username)}</h2><p>${roleName(user.role)}</p>
             <div class="account-options">
               ${user.role !== 'admin' ? `<button data-account="${esc(user.username)}" data-role="admin">Make administrator</button>` : ''}
               ${user.role !== 'viewer' ? `<button data-account="${esc(user.username)}" data-role="viewer">Make read-only</button>` : ''}
               ${user.role !== 'member' ? `<button data-account="${esc(user.username)}" data-role="member">Assign specific servers</button>` : `<button data-edit-access="${esc(user.username)}">Edit server access</button>`}
               <button data-delete="${esc(user.username)}">Remove</button>
-            </div>
+            </div></dialog>
           </details>`,
       )
       .join('');
 
+    filterPeople();
+    for (const entry of root.querySelectorAll('.account-entry')) {
+      const drawer = entry.querySelector('dialog');
+      entry.addEventListener('toggle', () => {
+        if (entry.open && !drawer.open) drawer.showModal();
+      });
+      drawer.addEventListener('close', () => {
+        entry.open = false;
+        entry.querySelector('summary').focus();
+      });
+    }
     await permissionEditor.load(value.users);
   }
   find('[data-password]').addEventListener('submit', (event) => {
@@ -172,6 +232,7 @@ export function mountAccounts(
   root.addEventListener(
     'click',
     (event) => {
+      event.target.closest('.account-options')?.closest('dialog').close();
       const edit = event.target.closest('[data-edit-access]');
       if (edit) {
         const picker = find('[data-assignments] [name=username]');

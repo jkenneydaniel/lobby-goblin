@@ -2,11 +2,13 @@
   ><section id="panel-updates" class="card">
     <div class="card-body">
       <h2>Factorio software</h2>
-      <p>Installed version: <strong data-part="software-version"></strong></p>
-      <p>
-        The selected version is stored with this server. Container replacements
-        and restarts keep that exact version.
-      </p>
+      <div class="version-decision">
+        <div>Installed<strong data-part="software-version"></strong></div>
+        <div>Stable release<strong data-part="stable">Checking…</strong></div>
+        <div>
+          Selection<strong data-part="selection">Choose a release</strong>
+        </div>
+      </div>
       <form id="software-update-form">
         <label
           >Factorio version<select
@@ -19,7 +21,19 @@
           </select></label
         >
         <p data-part="software-status" role="status"></p>
-        <p class="hint">Playing with a console? Match the exact version shown on the console. It can be older than the latest stable PC release.</p>
+        <details>
+          <summary>Compatibility and downtime</summary>
+          <p class="hint">
+            Playing with a console? Match the exact version shown on the
+            console. It can be older than the latest stable PC release.
+          </p>
+          <p>
+            Players will disconnect while Factorio stops, creates a backup,
+            installs the verified release and checks startup. Clients and mods
+            must match. New versions can convert saves; recovery restores the
+            pre-update data and software together.
+          </p>
+        </details>
         <a
           data-part="software-notes"
           target="_blank"
@@ -27,19 +41,13 @@
           hidden
           >Version changes</a
         >
-        <p>
-          Players will disconnect while Factorio stops, creates a backup,
-          installs the verified release and checks startup. Clients and mods
-          must match. New versions can convert saves; recovery restores the
-          pre-update data and software together.
-        </p>
         <button>Review software update</button>
       </form>
       <p data-part="software-recovery" class="warning" hidden></p>
       <button id="software-recover" hidden>Recover software update</button>
       <p class="hint">
-        Progress and recovery history appear under Operations. Panel and
-        controller updates are available from the fleet Updates page.
+        Each version stays pinned across restarts. Review the backup and restart
+        before installation.
       </p>
     </div>
   </section></template
@@ -102,7 +110,7 @@
               </div>
             </div>
             <div class="version-path">
-              <span data-part="current"></span
+              Installed <span data-part="current"></span
               ><span data-icon="arrow-right" data-part="arrow"></span
               ><strong data-part="latest"></strong
               ><span class="mini-pill pending" data-part="available"
@@ -110,9 +118,8 @@
               >
             </div>
             <p class="form-note">
-              <span data-part="release-label"></span>. The panel reconnects
-              during installation. Older game images migrate after the v0.3.4
-              update completes, with a backup and a brief interruption.
+              <span data-part="release-label"></span>. Installing restarts the
+              panel briefly.
             </p>
             <p class="warning" data-part="error"></p>
             <div class="button-group">
@@ -134,36 +141,20 @@
               <h2>Factorio server</h2>
             </div>
             <p class="form-note">
-              Installed <span data-part="version"></span>. Match all clients and
-              check mod compatibility. Players disconnect during image
-              replacement.
+              Installed <span data-part="version"></span>. Check client and mod
+              compatibility before switching.
             </p>
             <div data-part="game-form"></div>
           </div>
-          <div class="update-section">
-            <h3>Before installation</h3>
-            <div class="update-policy">
-              <div class="policy-row">
-                <span data-icon="device-floppy"></span> Save and verify a backup
-              </div>
-              <div class="policy-row">
-                <span data-icon="database"></span> Keep recovery copies
-              </div>
-              <div class="policy-row">
-                <span data-icon="shield-check"></span> Check readiness after
-                replacement
-              </div>
-            </div>
-            <p class="hint">
-              These steps run after confirmation. A failed Factorio replacement
-              requires an explicit backup restore.
-            </p>
+          <div class="update-section" data-part="mods" hidden>
+            <h2>Mods</h2>
+            <a href="#mods">Review installed mods and compatibility</a>
           </div>
         </div>
       </div>
-      <aside class="card">
+      <details class="card update-options">
+        <summary>Update preferences</summary>
         <div class="card-body">
-          <h2>Update preferences</h2>
           <div class="detail-row">
             <span>Release channel</span><strong data-part="channel"></strong>
           </div>
@@ -183,12 +174,12 @@
           </p>
           <p class="hint" data-part="service-hint"></p>
         </div>
-      </aside>
+      </details>
     </div>
-    <section class="card update-history">
-      <div class="card-header"><h2>Installation history</h2></div>
+    <details class="card update-history">
+      <summary>Installation history</summary>
       <div id="update-history" class="card-body" data-part="history"></div>
-    </section>
+    </details>
   </section>
 </template>
 <template id="update-history-row"
@@ -208,7 +199,11 @@
   <p class="hint">Progress and recovery details will appear here.</p></template
 >
 <template id="game-update-form">
-  <p class="hint">Current image: <code data-part="current-image"></code></p>
+  <div class="version-decision">
+    <div>Installed image<strong data-part="installed-image"></strong></div>
+    <div>Selected image<strong data-part="target-image">Checking…</strong></div>
+    <div>Impact<strong>Backup &amp; restart</strong></div>
+  </div>
   <p class="warning" data-part="unsupported">
     This image needs a reviewed host upgrade. In-panel changes support Lobby
     Goblin 2.0.x images.
@@ -216,11 +211,6 @@
   <form id="game-update-form">
     <div class="form-grid">
       <label
-        >Image source<select
-          name="source"
-          aria-label="Image source"
-        ></select></label
-      ><label
         >Published Factorio version<select
           name="release"
           required
@@ -238,12 +228,21 @@
     <a id="game-release-notes" target="_blank" rel="noopener noreferrer" hidden
       >Selected version changes</a
     >
-    <p class="form-note" id="game-image-choice" role="status"></p>
+    <details>
+      <summary>Image source and recovery</summary>
+      <p class="hint">
+        Current image · <code data-part="current-image"></code>
+      </p>
+      <label
+        >Image source<select name="source" aria-label="Image source"></select
+      ></label>
+      <p class="form-note" id="game-image-choice" role="status"></p>
+      <p>
+        Only compatible published images are listed. Players disconnect while
+        the controller saves, verifies a backup, replaces the image and checks
+        readiness. A failed replacement requires explicit recovery.
+      </p>
+    </details>
     <button class="button">Review image change</button>
   </form>
-  <p class="hint">
-    Choose a published version and image revision from the catalogue. Upstream
-    releases without a compatible image cannot be selected. Saves, settings,
-    mods and ports are preserved; players disconnect during replacement.
-  </p>
 </template>

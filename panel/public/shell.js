@@ -1,11 +1,12 @@
 import {navigationAllowed} from './shared/access.js';
 import {fleetMarkPng, icon} from './icons.js';
 import {pagePath, serverPath} from './scope.js';
-import {serverState} from './client.js';
+import {serverState, createApi} from './client.js';
 
 // The same shell surrounds fleet and game screens, including standalone installs.
 export function mountProductShell({
   area = 'server',
+  applicationId = '',
   game = '',
   kind = 'game',
   onboarding = false,
@@ -15,7 +16,7 @@ export function mountProductShell({
   const root = document.createElement('div');
   root.className = 'product-shell';
   root.hidden = true;
-  root.innerHTML = `<header class="product-header"><a class="product-brand" aria-label="Lobby Goblin home"><span class="product-mark" aria-hidden="true">LG</span><span>Lobby Goblin</span></a><div class="product-context"><a class="product-back">All servers</a><span class="product-context-label"></span><strong class="product-context-name"></strong></div><span class="product-status" role="status">Checking…</span><div class="product-account"><span class="product-user"></span><button class="product-signout" type="button">Sign out</button></div></header><nav class="product-navigation" aria-label="${area === 'fleet' ? 'Panel' : 'Server'} navigation"></nav><div class="product-operation" role="status" aria-live="polite" hidden><span class="product-spinner" aria-hidden="true"></span><span></span></div><div class="product-feedback" role="status" aria-live="polite" hidden></div><dialog class="product-confirm" aria-labelledby="product-confirm-title"><form method="dialog"><p class="product-eyebrow">SERVER OPERATION</p><h2 id="product-confirm-title"></h2><p class="product-confirm-message"></p><div class="product-confirm-actions"><button value="cancel">Cancel</button><button class="product-confirm-yes" value="confirm">Continue</button></div></form></dialog>`;
+  root.innerHTML = `<header class="product-header"><a class="product-brand" aria-label="Lobby Goblin home"><span class="product-mark" aria-hidden="true">LG</span><span>Lobby Goblin</span></a><div class="product-context"><a class="product-back">All servers</a><a class="product-context-label"></a><strong class="product-context-name"></strong></div><span class="product-status" role="status">Checking…</span><div class="product-account"><span class="product-user"></span><a class="product-security" hidden>My sign-in</a><button class="product-signout" type="button">Sign out</button></div></header><nav class="product-navigation" aria-label="${area === 'fleet' ? 'Panel' : 'Server'} navigation"></nav><div class="product-operation" role="status" aria-live="polite" hidden><span class="product-spinner" aria-hidden="true"></span><span></span></div><div class="product-feedback" role="status" aria-live="polite" hidden></div><dialog class="product-confirm" aria-labelledby="product-confirm-title"><form method="dialog"><p class="product-eyebrow">SERVER OPERATION</p><h2 id="product-confirm-title"></h2><p class="product-confirm-message"></p><div class="product-confirm-actions"><button value="cancel">Cancel</button><button class="product-confirm-yes" value="confirm">Continue</button></div></form></dialog>`;
   const existingSkip = document.querySelector('.skip-link');
   if (existingSkip) existingSkip.after(root);
   else {
@@ -82,6 +83,9 @@ export function mountProductShell({
     sidebar.append(back, nav, account);
     header.prepend(menu);
     header.after(backdrop, sidebar);
+    find('.product-security').addEventListener('click', () =>
+      toggle(false, true),
+    );
     const items = () =>
       [...sidebar.querySelectorAll('a, button')].filter(
         (node) => node.getClientRects().length,
@@ -127,6 +131,11 @@ export function mountProductShell({
     });
   }
   const scoped = serverPath('/') !== '/';
+  find('.product-context-label').href = fleet
+    ? '/#servers'
+    : pagePath('#overview');
+  const switcher =
+    scoped && !fleet ? serverSwitcher(root, applicationId) : null;
   find('.product-brand').href =
     area === 'fleet' || scoped ? '/' : pagePath('#overview');
   find('.product-back').href = '/';
@@ -173,20 +182,19 @@ export function mountProductShell({
     link.dataset.shellPage = item.id;
     const name = fleet
       ? item.group || 'Fleet'
-      : ['accounts', 'access', 'operations', 'settings', 'setup'].includes(
-            item.id,
-          )
-        ? 'Administration'
-        : kind === 'game'
-          ? 'Server'
-          : 'Application';
+      : ['logs', 'operations'].includes(item.id)
+        ? 'Activity & history'
+        : ['accounts', 'access', 'settings', 'setup'].includes(item.id)
+          ? 'Server administration'
+          : kind === 'game'
+            ? 'Server'
+            : 'Application';
     if (!groups.has(name)) {
       const group = document.createElement('div'),
         title = document.createElement('p');
       group.className = 'fleet-navigation-group';
       title.textContent = name;
       group.append(title);
-      nav.append(group);
       groups.set(name, group);
     }
     link.insertAdjacentHTML(
@@ -196,6 +204,12 @@ export function mountProductShell({
     groups.get(name).append(link);
     return {item, link};
   });
+  // A package can declare Settings before its log screen. Keep the sidebar
+  // order stable across applications while preserving fleet-defined groups.
+  const administration = !fleet && groups.get('Server administration');
+  for (const group of groups.values())
+    if (group !== administration) nav.append(group);
+  if (administration) nav.append(administration);
   let timer,
     confirming = false,
     recoveryAction = null,
@@ -207,12 +221,14 @@ export function mountProductShell({
         ? JSON.stringify([user.username, user.role, user.csrf])
         : '';
       if (key !== principalKey) {
+        switcher?.reset();
         principalKey = key;
         recoveryEpoch++;
         recoverySignature = '';
         if (find('.product-confirm').open) find('.product-confirm').close();
         closeNavigation();
       }
+      switcher?.setMember(user?.role === 'member');
       root.hidden = !user;
       document.body.dataset.productSession = user ? 'signed-in' : 'signed-out';
       const role = user
@@ -241,7 +257,16 @@ export function mountProductShell({
         user.role === 'admin' &&
         user.onboarding?.completed === false;
       for (const {item, link} of links)
-        link.hidden = !navigationAllowed(item, user);
+        link.hidden =
+          !navigationAllowed(item, user) ||
+          (item.id === 'setup' && user?.onboarding?.completed === true);
+      const profile = find('.product-security');
+      const accounts = links.find(
+        ({item, link}) =>
+          !link.hidden && ['accounts', 'access'].includes(item.id),
+      );
+      profile.hidden = !accounts || nav.hidden;
+      if (accounts) profile.href = accounts.link.href + '?security';
       for (const group of groups.values())
         group.hidden = !group.querySelector('a:not([hidden])');
       if (!user) {
@@ -253,7 +278,8 @@ export function mountProductShell({
         find('.product-operation').hidden = true;
       }
     },
-    active(page) {
+    active(page, section = page) {
+      switcher?.setPage(section);
       for (const {item, link} of links)
         if (item.id === page) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');
@@ -376,7 +402,7 @@ export function mountProductShell({
     },
     notify(
       message,
-      {error = false, timeout = error ? 10000 : 6500, source = ''} = {},
+      {error = false, timeout = error ? 0 : 6500, source = ''} = {},
     ) {
       const node = find('.product-feedback');
       if (
@@ -386,6 +412,18 @@ export function mountProductShell({
         return;
       clearTimeout(timer);
       node.textContent = message;
+      if (error && message) {
+        const detail = document.createElement('span');
+        detail.textContent = message;
+        const dismiss = document.createElement('button');
+        dismiss.type = 'button';
+        dismiss.setAttribute('aria-label', 'Dismiss error');
+        dismiss.insertAdjacentHTML('afterbegin', icon('x'));
+        dismiss.addEventListener('click', () => {
+          node.hidden = true;
+        });
+        node.replaceChildren(detail, dismiss);
+      }
       node.hidden = !message;
       node.dataset.error = String(error);
       node.dataset.source = source;
@@ -415,6 +453,147 @@ export function mountProductShell({
       } finally {
         confirming = false;
       }
+    },
+  };
+}
+
+function serverSwitcher(root, applicationId) {
+  const current = root.querySelector('.product-context-name');
+  const button = document.createElement('button');
+  button.className = current.className;
+  button.type = 'button';
+  button.setAttribute('aria-label', 'Switch server');
+  button.setAttribute('aria-haspopup', 'dialog');
+  current.replaceWith(button);
+  const dialog = document.createElement('dialog');
+  dialog.className = 'server-switcher';
+  dialog.setAttribute('aria-label', 'Switch server');
+  dialog.innerHTML =
+    '<form method="dialog"><h2>Switch server</h2><button>Close</button></form><input type="search" placeholder="Find a server, host or application" aria-label="Search servers" autofocus><p role="status"></p><div></div><a href="/#servers">All servers</a>';
+  root.append(dialog);
+  const query = dialog.querySelector('input'),
+    list = dialog.querySelector('div'),
+    status = dialog.querySelector('p');
+  let abort,
+    member = false,
+    page = 'overview',
+    servers = [],
+    incomplete = false;
+  function reset() {
+    abort?.abort();
+    if (dialog.open) dialog.close();
+    servers = [];
+    list.replaceChildren();
+    query.value = '';
+    status.textContent = '';
+  }
+  dialog.addEventListener('close', () => {
+    if (!dialog.open) reset();
+  });
+  function render() {
+    list.replaceChildren();
+    for (const item of servers) {
+      const label = item.host + ' · ' + (item.applicationName || item.game);
+      if (
+        !(item.name + ' ' + label)
+          .toLowerCase()
+          .includes(query.value.trim().toLowerCase())
+      )
+        continue;
+      const link = document.createElement('a'),
+        note = document.createElement('small');
+      link.textContent = item.name;
+      note.textContent = label;
+      link.append(note);
+      const compatible =
+        item.game === applicationId ||
+        ['logs', 'backups', 'operations', 'settings'].includes(page);
+      link.href =
+        item.path + '#' + (compatible && page !== 'setup' ? page : 'overview');
+      if (item.path === serverPath('/'))
+        link.setAttribute('aria-current', 'true');
+      link.addEventListener('click', () => dialog.close());
+      list.append(link);
+    }
+    status.textContent =
+      (list.children.length ? '' : 'No matching servers. ') +
+      (incomplete ? 'Some hosts are unavailable.' : '');
+  }
+  query.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      dialog.close();
+    } else if (
+      event.key === 'Enter' &&
+      !event.isComposing &&
+      list.childElementCount === 1
+    ) {
+      event.preventDefault();
+      list.firstElementChild.click();
+    }
+  });
+  query.addEventListener('input', () => {
+    if (servers.length) render();
+  });
+  button.addEventListener('click', async () => {
+    reset();
+    abort = new AbortController();
+    const {signal} = abort,
+      api = createApi(),
+      valid = (id) => /^[a-f0-9]{32}$/.test(id);
+    dialog.showModal();
+    status.textContent = 'Loading servers…';
+    try {
+      if (member) {
+        const assigned = await api('/assigned-servers', {signal});
+        if (signal.aborted) return;
+        incomplete = false;
+        servers = assigned.servers
+          .filter(
+            (s) =>
+              /^(?:\/hosts\/[a-f0-9]{32})?\/servers\/[a-f0-9]{32}\/$/.test(
+                s.manageUrl,
+              ) && s.state !== 'removed',
+          )
+          .map((s) => ({...s, host: 'Assigned', path: s.manageUrl}));
+        render();
+        return;
+      }
+      const {hosts} = await api('/hosts', {signal});
+      const results = await Promise.allSettled(
+        hosts.map(async (host) => {
+          if (!host.connected || (!host.local && !valid(host.id)))
+            throw Error();
+          const prefix = (host.local ? '' : '/hosts/' + host.id) + '/servers';
+          const result = await api(prefix, {signal});
+          return result.servers
+            .filter(
+              (s) => valid(s.id) && s.state !== 'removed' && !s.unavailable,
+            )
+            .map((s) => ({
+              ...s,
+              host: host.name,
+              path: prefix + '/' + s.id + '/',
+            }));
+        }),
+      );
+      if (signal.aborted) return;
+      incomplete = results.some((r) => r.status === 'rejected');
+      servers = results.flatMap((r) => r.value || []);
+      render();
+    } catch {
+      if (!signal.aborted)
+        status.textContent =
+          'Could not load servers. Try again or open All servers.';
+    }
+  });
+  return {
+    reset,
+    setMember(value) {
+      member = value;
+    },
+    setPage(value) {
+      page = value;
     },
   };
 }
