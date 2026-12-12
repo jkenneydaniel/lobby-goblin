@@ -11,7 +11,6 @@ export function createServerDialog({
   notice,
   selectView,
   onCreated,
-  onCatalog,
 }) {
   const $ = (selector) => document.querySelector(selector);
   let creationGames = [],
@@ -56,9 +55,9 @@ export function createServerDialog({
       : 'Starting data';
     f.elements.maxPlayers.closest('label').hidden = !isGame;
     f.elements.maxPlayers.disabled = !isGame;
-    f.elements.seed.closest('label').hidden = !isGame;
     if (!policy)
       throw Error('Update this host to provide its game creation options.');
+    f.elements.seed.closest('label').hidden = !isGame || policy.seed === false;
     f.elements.seed.min = String(policy.seed?.min || 1);
     f.elements.seed.max = String(policy.seed?.max || 4294967295);
     f.elements.seed.placeholder = 'Random';
@@ -77,8 +76,10 @@ export function createServerDialog({
     f.elements.memoryGiB.value = game.memoryGiB;
     f.elements.memoryGiB.min = policy.minMemoryGiB;
     f.elements.memoryGiB.max = policy.maxMemoryGiB;
-    f.elements.maxPlayers.value = policy.defaultPlayers;
-    f.elements.maxPlayers.max = policy.maxPlayers;
+    if (isGame) {
+      f.elements.maxPlayers.value = policy.defaultPlayers;
+      f.elements.maxPlayers.max = policy.maxPlayers;
+    }
     $('#creation-fields').innerHTML = policy.fields
       .map(
         (field) =>
@@ -133,7 +134,7 @@ export function createServerDialog({
     }
     f.elements.softwareMode.disabled =
       clone || (game?.softwareModes?.length || 0) < 2;
-    f.elements.seed.disabled = clone || (!!game?.kind && game.kind !== 'game');
+    f.elements.seed.disabled = clone || f.elements.seed.closest('label').hidden;
     for (const field of game?.creation?.fields || [])
       f.elements[field.key].disabled = clone && field.lockOnClone === true;
   }
@@ -156,7 +157,6 @@ export function createServerDialog({
       const data = await api(hostRoute(host, '/catalog'));
       if (revision !== creationRevision) return;
       creationGames = data.games;
-      onCatalog(data.games);
       f.elements.game.innerHTML = creationGames
         .map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`)
         .join('');

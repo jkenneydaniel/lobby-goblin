@@ -19,7 +19,7 @@ import {HostSetup} from './host-setup.js';
 import {AgentUpdater,agentVersion} from './agent-update.js';
 import {proxyResponse} from '../core/proxy.js';
 import {controllerAccess} from '../core/routes.js';
-import {catalog,noManagedUpdater} from './catalog.js';import {docker as dockerAPI} from '../core/docker.js';import {selectedApplication} from '../applications/index.js';
+import {noManagedUpdater} from './catalog.js';import {docker as dockerAPI} from '../core/docker.js';import {selectedApplication} from '../applications/index.js';
 import {assert,equalSecret,json,requestJSON,readBody,redact} from '../common.js';import {initializePanel} from '../init.js';
 export async function startFleetController({env=process.env,docker=dockerAPI,port=Number(env.PORT||8091),hostname='0.0.0.0',hostFetch=fetch,setupDependencies}={}){
  const transport=dockerTransport(env,docker);docker=transport.docker;
@@ -83,7 +83,7 @@ export async function startFleetController({env=process.env,docker=dockerAPI,por
   if(url.pathname==='/host-settings'){if(req.method==='GET')return json(res,200,await manager.hostSettings());assert(req.method==='POST','Not found.',404);return json(res,200,await manager.updateHostSettings(await requestJSON(req),req.headers['x-panel-user']||'administrator'));}
   if(req.method==='GET'&&url.pathname==='/application-releases'){const item=url.searchParams.has('serverId')?manager.server(url.searchParams.get('serverId')):null;assert(!item||item.state!=='removed','This server was removed.',410);const game=item?.game||url.searchParams.get('game');return json(res,200,await applicationReleases.read(game,item?.software||manager.module(game).managed.software));}
   if(req.method==='POST'&&url.pathname==='/creation-preflight')return json(res,200,await manager.preflight(await requestJSON(req)));
-  if(req.method==='GET'&&url.pathname==='/catalog')return json(res,200,{games:Object.values(catalog),memoryBudgetGiB:manager.memoryBudgetGiB});
+  if(req.method==='GET'&&url.pathname==='/catalog')return json(res,200,{games:Object.values(manager.catalog),memoryBudgetGiB:manager.memoryBudgetGiB});
   if(req.method==='GET'&&url.pathname==='/status')return json(res,200,{game:'fleet',ready:true,hostId:manager.fleet,protocol:1,version,cpu:cpu?.read()??null,agentOnly:env.FLEET_AGENT_ONLY==='true',agentUpdate:agentState.update,agentUpdateSupported:agentState.supported,managementUpdateSupported:true,isolation:manager.broker?'broker-v1':'legacy-socket',servers:manager.list().length,activeJob:manager.active});
   if(req.method==='GET'&&url.pathname==='/audit')return json(res,200,await manager.audit.list({before:url.searchParams.has('before')?Number(url.searchParams.get('before')):undefined,search:url.searchParams.get('search')||''}));
   if(req.method==='GET'&&url.pathname==='/jobs')return json(res,200,await readJobsSnapshot(manager.operations,operationFeed,url.searchParams));

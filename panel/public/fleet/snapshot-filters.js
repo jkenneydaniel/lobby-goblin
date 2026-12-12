@@ -1,12 +1,7 @@
 import {slicePage, listPageControls} from '../shared/list-pages.js';
 import {escapeHTML as esc} from '../shared/view.js';
-import {snapshotCards} from './cards.js';
+import {applicationName, snapshotCards} from './cards.js';
 import {serverKey} from './host-paths.js';
-
-const applicationName = (snapshot, item) =>
-  item.applicationName ||
-  snapshot.games.find((game) => game.id === item.game)?.name ||
-  item.game.replaceAll('-', ' ');
 
 // Presentation only: order a copy of the session-scoped, already loaded records.
 export function selectSnapshots(snapshot, filters) {

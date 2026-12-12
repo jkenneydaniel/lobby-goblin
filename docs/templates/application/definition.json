@@ -34,8 +34,6 @@
           "creation": {
             "minMemoryGiB": 1,
             "maxMemoryGiB": 8,
-            "maxPlayers": 1,
-            "defaultPlayers": 1,
             "fields": [],
             "help": "A configurable HTTP status page. Edit its content in Settings while stopped."
           },

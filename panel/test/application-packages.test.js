@@ -83,6 +83,14 @@ export default createServiceApplication(definitionFor('web-stack'),{
 });
 `,
     );
+    // A package can select the shared news viewer and supply its own reader
+    // without editing the host, the release registry or browser source.
+    const arenaRoot = path.join(runtime, 'applications/arena');
+    await fs.writeFile(path.join(arenaRoot, 'fleet.json'), JSON.stringify({
+      updates: {view: 'news', target: 'arena'},
+    }));
+    await fs.writeFile(path.join(arenaRoot, 'releases.js'),
+      "export default async () => ({game:'arena',source:'fixture',news:[]});");
     const registry = path.join(runtime, 'applications/registry.json'),
       ids = JSON.parse(await fs.readFile(registry, 'utf8'));
     assert.deepEqual(ids, ['factorio', 'rust', 'status-page', 'arena']);
@@ -92,6 +100,16 @@ import assert from 'node:assert/strict';
 import {registeredApplications,selectedApplication} from './applications/index.js';
 import {definitionFor} from './applications/registry.js';
 import {imagePolicies} from './applications/image-policies.js';
+import {catalog,validateCreation} from './fleet/catalog.js';
+import {ApplicationReleases} from './core/application-releases.js';
+import {managedApplications} from './applications/index.js';
+assert.deepEqual(Object.keys(catalog),['factorio','rust','status-page','arena']);
+assert.deepEqual(managedApplications().map(app=>app.id),Object.keys(catalog));
+assert.throws(()=>validateCreation({game:'web-stack',name:'No provider'}),/supported/);
+assert.deepEqual(catalog.arena.updates,{view:'news',target:'arena'});
+const reader=new ApplicationReleases({fetcher:()=>{throw Error('No network');}});
+assert.equal((await reader.read('arena')).source,'fixture');
+await assert.rejects(reader.read('web-stack'),/supported application/);
 assert.deepEqual(registeredApplications().map(module=>module.id),['factorio','rust','status-page','arena','web-stack']);
 assert.equal(imagePolicies.arena.defaultImage,'node:24-alpine');
 const app=selectedApplication('web-stack');

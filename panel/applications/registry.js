@@ -1,3 +1,4 @@
+import {checkFleetPresentation} from './fleet-presentation.js';
 import fs from 'node:fs/promises';
 import ids from './registry.json' with {type: 'json'};
 import {assert} from '../common.js';
@@ -16,7 +17,7 @@ assert(
     new Set(ids).size === ids.length,
   'Invalid application registry.',
 );
-const definitions = new Map();
+const packages = new Map();
 for (const id of ids) {
   const read = async (name) =>
     JSON.parse(
@@ -25,21 +26,35 @@ for (const id of ids) {
         'utf8',
       ),
     );
-  const source = await read('definition.json');
-  const presentation = await read('presentation.json').catch((error) => {
-    if (error.code !== 'ENOENT') throw error;
-    return containerPresentation(source);
-  });
-  const definition = applicationDefinition(source, presentation);
+  const optional = (name) =>
+    read(name).catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+      return undefined;
+    });
+  const [source, presentation, hints] = await Promise.all([
+    read('definition.json'),
+    optional('presentation.json'),
+    optional('fleet.json'),
+  ]);
+  const definition = applicationDefinition(
+    source,
+    presentation === undefined ? containerPresentation(source) : presentation,
+  );
   assert(
     definition.id === id,
     'Application package identity differs from its registry entry.',
   );
-  definitions.set(id, definition);
+  const fleet = checkFleetPresentation(
+    definition,
+    hints === undefined ? {} : hints,
+  );
+  packages.set(id, {definition, fleet});
 }
-export const registeredDefinitions = () => [...definitions.values()];
+export const registeredDefinitions = () =>
+  [...packages.values()].map((entry) => entry.definition);
+export const fleetFor = (id) => packages.get(id)?.fleet;
 export function definitionFor(id) {
-  const definition = definitions.get(id);
+  const definition = packages.get(id)?.definition;
   assert(definition, 'Unsupported application: ' + id);
   return definition;
 }

@@ -97,6 +97,23 @@ test('offline errors cache and stale catalogues cannot be mistaken for a current
   assert.equal(calls, 2);
   await assert.rejects(service.read('unknown'), /supported application/);
 });
+test('a synchronous provider error expires with the cached failure', async () => {
+  let calls = 0, time = 0;
+  const service = new ApplicationReleases({
+    now: () => time,
+    providers: {arena: () => {
+      if (++calls === 1) throw Error('Unavailable');
+      return {game:'arena',news:[]};
+    }},
+  });
+  assert.equal((await service.read('arena')).stale,true);
+  assert.equal((await service.read('arena')).stale,true);
+  assert.equal(calls,1);
+  time += 16 * 60000;
+  assert.equal((await service.read('arena')).stale,false);
+  assert.equal(calls,2);
+});
+
 test('Steam announcements are bounded plain text and never imply build availability', async () => {
   const service = new ApplicationReleases({
     fetcher: async () =>

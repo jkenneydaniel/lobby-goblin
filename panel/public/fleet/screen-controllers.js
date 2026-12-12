@@ -312,7 +312,7 @@ export function createFleetScreens({
           ': ' +
           (model.snapshot.games.find((game) => game.id === item.game)
             ?.snapshotHelp ||
-            'The game will save a consistent snapshot. Players may be disconnected.');
+            'Saving a consistent snapshot may interrupt this server.');
       }
       $('#' + (publish ? 'snapshot' : 'remove') + '-dialog').showModal();
     });

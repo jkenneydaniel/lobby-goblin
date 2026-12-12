@@ -274,6 +274,35 @@ test('a higher host budget admits default Rust while existing Factorio limits an
  await f.manager.updateHostSettings({memoryBudgetGiB:24,revision:0});const rust=await f.submit({game:'rust',name:'New island',memoryGiB:12});assert.equal(rust.state,'installed');assert.deepEqual(f.containers.get(first.container),before);assert.equal((await f.manager.hostSettings()).allocatedMemoryGiB,17);
 });
 
+test('web provisioning keeps controller identity and omits unused game settings and credentials',async t=>{
+ const f=await fakeManager(t);
+ const request=f.manager.docker;
+ f.manager.docker=async(method,route,...args)=>{
+  if(method==='GET' && route.startsWith('/images/'))return {
+   Id:'sha256:'+'b'.repeat(64),Os:'linux',Architecture:'amd64',
+   RepoDigests:['ghcr.io/jkenneydaniel/status-page@sha256:'+'b'.repeat(64)],
+   Config:{User:'1000:0',Healthcheck:{Test:['CMD','check']},Labels:{...selectedApplication('status-page').imagePolicy.labels,'io.lobby-goblin.image-revision':'1'}},
+  };
+  return request(method,route,...args);
+ };
+ const item=await f.submit({game:'status-page',name:'Site',autoStart:false,seed:1,maxPlayers:1});
+ assert.ok(item.controllerToken);
+ for(const field of ['seed','maxPlayers','rconPassword'])assert.equal(Object.hasOwn(item,field),false);
+ assert.equal(f.manager.publicServer(item).webProtocol,'http');
+ assert.equal(f.containers.get(item.container).ExposedPorts['8080/tcp']!==undefined,true);
+});
+
+test('a game can opt out of random world seeds and still use its own creation fields',async t=>{
+ const definition=structuredClone(arenaModule('/unused').definition);
+ definition.services[0].configuration.catalog.creation.seed=false;
+ const arena=arenaModule('/unused',{runtimeDefinition:definition});
+ const f=await fakeManager(t,{gameModules:[arena]});
+ const item=await f.submit({game:'arena',name:'Match',seed:8,tickRate:30,autoStart:false});
+ assert.equal(Object.hasOwn(item,'seed'),false);
+ assert.equal(item.maxPlayers,8);
+ assert.equal(item.tickRate,30);
+});
+
 test('a third game provisions TCP ports and its own storage, publishes and clones through generic fleet services',async t=>{
  const arena=arenaModule('/unused-arena-fixture');
  const f=await fakeManager(t,{gameModules:[arena]});

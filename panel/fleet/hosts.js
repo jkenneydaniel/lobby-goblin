@@ -2,8 +2,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {assert,equalSecret,json,requestJSON,readBody} from '../common.js';
 import {RemoteHostsRepository} from '../core/storage/state-repositories.js';
-import {validId} from './catalog.js';
-import {registeredApplications} from '../applications/index.js';
+import {validId,fleetApplications} from './catalog.js';
+import {managedApplications} from '../applications/index.js';
 import {controllerAccess} from '../core/routes.js';
 import {proxyResponse} from '../core/proxy.js';
 import {agentVersion} from './agent-update.js';
@@ -41,7 +41,7 @@ export function remoteRoute(method,route){
  if(['snapshot','remove','limits'].includes(match[1]))return method==='POST';
  if(!match[1].startsWith('controller/'))return false;
  const action='/'+match[1].slice(11);
- return registeredApplications().some(module=>controllerAccess(module,method,action));
+ return managedApplications().some(module=>controllerAccess(module,method,action));
 }
 
 export class RemoteHosts{
@@ -164,7 +164,7 @@ export class RemoteHosts{
   return {disconnected:true,revoked,message:revoked?'Host disconnected. Its servers and worlds were left unchanged.':'Host removed from this panel. Revoke this panel under Hosts on the remote installation when it is reachable. Its servers and worlds were left unchanged.'};
  }
  async handle(req,res,url){
-  if(url.pathname==='/hosts'){if(req.method==='GET')json(res,200,await this.list());else{assert(req.method==='POST','Not found.',404);json(res,201,await this.add(await requestJSON(req)));}return true;}
+  if(url.pathname==='/hosts'){if(req.method==='GET')json(res,200,{...await this.list(),applications:fleetApplications});else{assert(req.method==='POST','Not found.',404);json(res,201,await this.add(await requestJSON(req)));}return true;}
   if(url.pathname==='/host-pairing'){if(req.method==='GET')json(res,200,this.pairingStatus());else{assert(req.method==='POST','Not found.',404);json(res,200,await this.enrollment(await requestJSON(req)));}return true;}
   const match=url.pathname.match(/^\/hosts\/([a-f0-9]{32})(\/.*)$/);if(!match)return false;
   const host=this.host(match[1]),route=match[2];

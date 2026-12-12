@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import {assert} from '../common.js';
 import {validId, resources} from '../core/instance.js';
-import {registeredApplications} from '../applications/index.js';
+import {managedApplications} from '../applications/index.js';
 import {brokerCompose} from './broker-compose.js';
 import {brokerSocket, brokerToken} from '../core/broker-client.js';
 
@@ -66,7 +66,7 @@ export function planBrokerUpgrade({
   for (const item of registry.servers.filter(
     (value) => value.state !== 'removed',
   )) {
-    const module = registeredApplications().find((value) => value.id === item.game),
+    const module = managedApplications().find((value) => value.id === item.game),
       expected = resources(fleet, item.id, item.game);
     assert(
       module &&

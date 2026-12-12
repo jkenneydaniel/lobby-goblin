@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {FleetManager} from '../fleet/manager.js';
 import {startFleetWeb} from '../fleet/web.js';
-import {catalog} from '../fleet/catalog.js';
+import {catalog,fleetApplications} from '../fleet/catalog.js';
 import {hashPassword} from '../auth.js';
 import {writeJSON,json,requestJSON,assert} from '../common.js';
 import {setupInput} from '../fleet/host-setup.js';
@@ -36,7 +36,7 @@ const backend=http.createServer((req,res)=>{void(async()=>{
  if(req.url==='/host-settings'){if(req.method==='GET')return json(res,200,await manager.hostSettings());return json(res,200,await manager.updateHostSettings(await requestJSON(req),'preview'));}
  if(req.url==='/hosts'){
   if(req.method==='POST'){await requestJSON(req);remote={id:remoteId,name:'Weekend game host',origin:'https://host.example.test:24443',connection:'persistent',local:false,connected:true,version:'0.3.4-alpha',panelVersion:previewVersion,aligned:false,agentOnly:true};return json(res,201,remote);}
-  return json(res,200,{hosts:[{id:fleet,name:'This host',local:true,connected:true},...(remote?[remote]:[])]});
+  return json(res,200,{applications:fleetApplications,hosts:[{id:fleet,name:'This host',local:true,connected:true},...(remote?[remote]:[])]});
  }
  if(req.url==='/host-pairing')return json(res,200,req.method==='GET'?{expires:null,panels:[]}:{code:'p'.repeat(43),expires:Date.now()+600000});
  if(req.url==='/host-setup-plan'){

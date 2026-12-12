@@ -1,4 +1,5 @@
 import {icon} from '../icons.js';
+import {serverIcon, isGameServer} from './cards.js';
 import {serverKey} from './host-paths.js';
 import {escapeHTML as esc, formatDate} from '../shared/view.js';
 import {version, compareVersions, reportedVersion} from '../shared/versions.js';
@@ -41,7 +42,7 @@ export function createUpdatesScreen({model, notice}) {
       else expanded.delete(element.dataset.updateDisclosure);
     }
     ctx.render(
-      `<div class="heading fleet-heading updates-heading"><h1>Updates</h1>${settings?.enabled === false ? (settings.editable ? '<button class="primary" data-open-update-settings>Configure release checks</button>' : '') : `<button class="${release?.available ? 'quiet' : 'primary'}" data-check-updates ${checking || saving ? 'disabled' : ''}>${checking ? 'Checking…' : 'Check for updates'}</button>`}</div>${problem ? `<p class="error" role="alert">${esc(problem)}</p>` : ''}<section class="updates-panel" aria-label="Lobby Goblin updates">${managementView()}<div class="updates-options">${settingsView()}${disclosure('help', 'Update help', '<p>Recovery details and copies are saved on the host automatically. If an update is interrupted, return here for its recovery actions. You don’t need to write down an update ID.</p><p>Before activation, a failed update can restore the previous management version and its saved metadata. After activation, recovery finishes the new version so it cannot overwrite newer data. If the panel stays unavailable, use the host recovery guide.</p>' + guide('Open host recovery guide'))}</div></section><section class="game-updates" aria-label="Game updates"><h2>Game servers</h2>${gameRows()}</section>`,
+      `<div class="heading fleet-heading updates-heading"><h1>Updates</h1>${settings?.enabled === false ? (settings.editable ? '<button class="primary" data-open-update-settings>Configure release checks</button>' : '') : `<button class="${release?.available ? 'quiet' : 'primary'}" data-check-updates ${checking || saving ? 'disabled' : ''}>${checking ? 'Checking…' : 'Check for updates'}</button>`}</div>${problem ? `<p class="error" role="alert">${esc(problem)}</p>` : ''}<section class="updates-panel" aria-label="Lobby Goblin updates">${managementView()}<div class="updates-options">${settingsView()}${disclosure('help', 'Update help', '<p>Recovery details and copies are saved on the host automatically. If an update is interrupted, return here for its recovery actions. You don’t need to write down an update ID.</p><p>Before activation, a failed update can restore the previous management version and its saved metadata. After activation, recovery finishes the new version so it cannot overwrite newer data. If the panel stays unavailable, use the host recovery guide.</p>' + guide('Open host recovery guide'))}</div></section><section class="game-updates" aria-label="Server updates"><h2>Server updates</h2>${serverRows()}</section>`,
     );
     for (const element of ctx.root.querySelectorAll('[data-update-disclosure]'))
       ctx.on(element, 'toggle', () => {
@@ -346,17 +347,17 @@ export function createUpdatesScreen({model, notice}) {
       await loadManagement(ctx);
     }
   }
-  function gameRows() {
+  function serverRows() {
     const {servers, hosts, live} = model.snapshot;
-    const games = servers.filter(
+    const entries = servers.filter(
       (item) =>
-        item.state !== 'removed' && item.applicationKind !== 'application',
+        item.state !== 'removed' && (isGameServer(item) || item.updates),
     );
-    if (!games.length)
-      return `<p>${hosts.some((host) => !host.connected) ? 'Some hosts are unavailable. Reconnect them to see their servers.' : 'No game servers to update.'}</p>`;
+    if (!entries.length)
+      return `<p>${hosts.some((host) => !host.connected) ? 'Some hosts are unavailable. Reconnect them to see their servers.' : 'No servers with release information.'}</p>`;
     return (
       '<div class="update-list">' +
-      games
+      entries
         .map((item) => {
           const key = serverKey(item),
             open = key === selected;
@@ -364,19 +365,19 @@ export function createUpdatesScreen({model, notice}) {
             item.unavailable ||
             !hosts.find((h) => h.id === item.hostId)?.connected;
           const version = live.get(key)?.version;
-          const supported = ['factorio', 'rust'].includes(item.game);
+          const supported = !!item.updates;
           const controls = offline
             ? 'Host unavailable'
             : !supported
               ? 'No release catalogue'
               : `<button class="quiet" data-update-server="${esc(key)}" aria-expanded="${open}" aria-label="Releases for ${esc(item.name)} on ${esc(item.hostName)}">${open ? 'Hide releases' : 'Releases'} ${icon('chevron-down')}</button>
-       <a class="button" href="${esc(item.manageUrl)}#${item.game === 'rust' ? 'software' : 'settings/updates'}">Manage updates ${icon('arrow-up-right')}</a>`;
+       <a class="button" href="${esc(item.manageUrl)}#${esc(item.updates.target)}">Manage updates ${icon('arrow-up-right')}</a>`;
           return `<div class="update-entry">
-        <div class="update-row"><span class="server-game-icon ${item.game === 'rust' ? 'shield-check' : 'grid-dots'}">${icon(item.game === 'rust' ? 'shield-check' : item.game === 'factorio' ? 'grid-dots' : 'server')}</span>
+        <div class="update-row">${serverIcon(item)}
         <div><strong>${esc(item.name)}</strong><small>${esc(item.applicationName || item.game)} · ${esc(item.hostName)}</small></div>
         <span class="game-version">${offline ? '' : version ? 'Installed ' + esc(version) : 'Version unavailable'}</span>
         <div class="game-controls">${controls}</div></div>
-        ${open && supported && !offline ? `<div data-application-releases>${loading ? '<p role="status">Checking game releases…</p>' : catalogueError ? `<p class="error" role="alert">${esc(catalogueError)}</p>` : applicationView(item, catalogue)}</div>` : ''}
+        ${open && supported && !offline ? `<div data-application-releases>${loading ? '<p role="status">Checking releases…</p>' : catalogueError ? `<p class="error" role="alert">${esc(catalogueError)}</p>` : applicationView(item, catalogue)}</div>` : ''}
         </div>`;
         })
         .join('') +
@@ -392,9 +393,9 @@ export function createUpdatesScreen({model, notice}) {
       'Version details',
       `<p class="hint">Container image: <code>${esc(item.image || status?.image || 'Unavailable')}</code></p><p class="hint">${esc(data.source)} · Checked ${esc(formatDate(data.checkedAt))}</p>`,
     );
-    if (item.game === 'rust')
+    if (item.updates.view === 'news')
       return (
-        `<p>Review server builds in Software.</p>${data.news.map((news) => `<article><h3><a href="${esc(news.url)}" target="_blank" rel="noopener noreferrer">${esc(news.title)}</a></h3><p class="hint">${esc(formatDate(news.published))}</p><p>${esc(news.text)}</p></article>`).join('')}` +
+        `<p>Announcements do not confirm that a server update is available.</p>${data.news.map((news) => `<article><h3><a href="${esc(news.url)}" target="_blank" rel="noopener noreferrer">${esc(news.title)}</a></h3><p class="hint">${esc(formatDate(news.published))}</p><p>${esc(news.text)}</p></article>`).join('')}` +
         metadata
       );
     const runtimeSoftware = data.software?.mode === 'runtime';
@@ -414,7 +415,7 @@ export function createUpdatesScreen({model, notice}) {
       version = ++generation;
     catalogue = null;
     catalogueError = '';
-    loading = !!item && ['factorio', 'rust'].includes(item.game);
+    loading = !!item?.updates;
     paint(ctx);
     if (!loading) return;
     try {

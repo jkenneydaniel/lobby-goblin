@@ -9,6 +9,7 @@ import {definitionFor} from '../applications/registry.js';
 import {createContainerApplication} from '../core/container-application.js';
 import {applicationDefinition} from '../core/application-definition.js';
 import {publishSnapshot, cloneSnapshot} from '../fleet/snapshots.js';
+import {validateManagedCreation} from '../core/managed-game.js';
 import {runWorker} from '../fleet/worker.js';
 
 test('a data-only package uses real shared provisioning, controller, settings, backups and snapshot cloning', async (t) => {
@@ -197,6 +198,18 @@ test('container profile refuses privilege hooks, settings drift and unsupported 
     );
   }
   assert.ok(selectedApplication('factorio').managed.legacyMigration);
+});
+
+test('a new web package needs no dummy player limits or world seed', () => {
+  const source = structuredClone(definitionFor('status-page'));
+  const policy = source.services[0].configuration.catalog.creation;
+  delete policy.maxPlayers;
+  delete policy.defaultPlayers;
+  const module = createContainerApplication(applicationDefinition(source));
+  const value = validateManagedCreation({game:module.id,name:'Web',seed:500,maxPlayers:10},module);
+  assert.equal(value.memoryGiB,1);
+  assert.equal(Object.hasOwn(value,'seed'),false);
+  assert.equal(Object.hasOwn(value,'maxPlayers'),false);
 });
 
 test('the container provider admits only digest-pinned non-root images with its scoped data group', async () => {

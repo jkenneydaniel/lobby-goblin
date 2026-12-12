@@ -57,10 +57,14 @@ export function createFleetModel({
       onChange(snapshot);
       return snapshot;
     }
-    const {hosts, observedAt} =
-      /** @type {{hosts:import('./contracts.js').FleetHost[],observedAt?:number}} */ (
-        await api('/hosts')
-      );
+    const {
+      hosts,
+      observedAt,
+      applications = [],
+    } = /** @type {{hosts:import('./contracts.js').FleetHost[],applications?:import('./contracts.js').FleetGame[],observedAt?:number}} */ (
+      await api('/hosts')
+    );
+    const packages = new Map(applications.map((app) => [app.id, app]));
     const hostClockOffset =
       typeof observedAt === 'number' && Number.isFinite(observedAt)
         ? observedAt - Date.now()
@@ -141,12 +145,21 @@ export function createFleetModel({
             servers.push(
               ...result.servers
                 .filter((server) => server.state !== 'removed')
-                .map((server) => ({
-                  ...server,
-                  hostId: host.id,
-                  hostName: host.name,
-                  manageUrl: hostRoute(host, '/servers/' + server.id + '/'),
-                })),
+                .map((server) => {
+                  const app = packages.get(server.game);
+                  return {
+                    ...server,
+                    applicationName:
+                      server.applicationName || app?.name || server.game,
+                    applicationKind:
+                      app?.kind || server.applicationKind || 'game',
+                    applicationIcon: app?.icon,
+                    updates: app?.updates,
+                    hostId: host.id,
+                    hostName: host.name,
+                    manageUrl: hostRoute(host, '/servers/' + server.id + '/'),
+                  };
+                }),
             );
             snapshots.push(
               ...library.snapshots.map((item) => ({
@@ -190,6 +203,7 @@ export function createFleetModel({
     for (const key of live.keys()) if (!keys.has(key)) live.delete(key);
     const next = {
       ...snapshot,
+      games: applications,
       hosts,
       hostClockOffset,
       servers,
@@ -259,10 +273,6 @@ export function createFleetModel({
       let watched = tracked.get(hostId);
       if (!watched) tracked.set(hostId, (watched = new Map()));
       watched.set(jobId, complete);
-    },
-    /** @param {import('./contracts.js').FleetGame[]} games */
-    setGames(games) {
-      snapshot = {...snapshot, games};
     },
     refresh() {
       if (reading) return reading;

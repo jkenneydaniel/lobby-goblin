@@ -139,6 +139,11 @@ function declaration(definition) {
     'isolationVersion',
     'created',
     'state',
+    'hostId',
+    'requestId',
+    'action',
+    'submit',
+    'elements',
     'controllerToken',
     'rconPassword',
     ...data.ports.map((port) => port.key),
@@ -158,6 +163,10 @@ function declaration(definition) {
         ))) &&
       Array.isArray(data.catalog.creation.fields) &&
       data.catalog.creation.fields.every((field) =>
+        field && !reserved.has(field.key) &&
+        !/password|token|secret/i.test(field.key) &&
+        (field.control === undefined || ['range', 'number'].includes(field.control)) &&
+        (field.lockOnClone === undefined || typeof field.lockOnClone === 'boolean') &&
         exact(field, [
           'key',
           'label',
@@ -169,7 +178,7 @@ function declaration(definition) {
           'default',
         ]),
       ),
-    'Runtime defaults cannot override core instance fields.',
+    'Runtime defaults and creation fields cannot override core instance fields.',
   );
   assert(
     data.ports.every((port) =>
@@ -329,7 +338,9 @@ export function compileManagedDefinition(definition, adapter) {
     ...(adapter.retained ? {retained: adapter.retained} : {}),
     snapshots: Object.freeze({...data.snapshots, ...adapter.snapshots}),
   };
+  registerManagedBinding(managed, definition, data.imagePolicy);
   validateManagedGame({
+    definition,
     id: definition.id,
     name: definition.name,
     imagePolicy: data.imagePolicy,
@@ -337,6 +348,5 @@ export function compileManagedDefinition(definition, adapter) {
     managed,
   });
   Object.freeze(managed);
-  registerManagedBinding(managed, definition, data.imagePolicy);
   return managed;
 }

@@ -7,7 +7,7 @@ const imagePrefix = 'ghcr.io/' + repository + ':';
 const exactVersion = (value) =>
   typeof value === 'string' && /^\d+\.\d+\.\d+$/.test(value);
 
-export async function factorioReleases({fetcher, software}) {
+export default async function factorioReleases({fetcher, software}) {
   const latest = await boundedJSON(
     fetcher,
     'https://factorio.com/api/latest-releases',

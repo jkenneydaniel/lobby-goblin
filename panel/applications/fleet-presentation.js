@@ -1,24 +1,55 @@
 import {assert} from '../common.js';
+import {freezeDefinition} from '../core/definition-data.js';
 
-// Reviewed UI hints are separate from fingerprinted runtime definitions. They
-// neither configure a listener nor grant access to an application's public port.
-const descriptors = Object.freeze({
-  'status-page': Object.freeze({webProtocol: 'http'}),
-});
+// Public hints live outside the fingerprinted runtime definition. Only the
+// registered package can select a screen, never a remote inventory response.
+export function checkFleetPresentation(definition, data) {
+  const {icon, webProtocol, updates} = data ?? {};
+  assert(
+    data &&
+      typeof data === 'object' &&
+      !Array.isArray(data) &&
+      Object.keys(data).every((key) =>
+        ['icon', 'webProtocol', 'updates'].includes(key),
+      ) &&
+      (icon === undefined ||
+        ['server', 'grid-dots', 'shield-check'].includes(icon)),
+    'Invalid fleet presentation.',
+  );
+  if (webProtocol !== undefined)
+    assert(
+      ['http', 'https'].includes(webProtocol) &&
+        definition.kind === 'application' &&
+        definition.services.find((service) => service.id === definition.primary)
+          ?.role === 'web',
+      'Invalid fleet web presentation declaration.',
+    );
+  if (updates !== undefined)
+    assert(
+      updates &&
+        Object.keys(updates).every((key) => ['view', 'target'].includes(key)) &&
+        ['news', 'versions'].includes(updates.view) &&
+        typeof updates.target === 'string' &&
+        /^[a-z][a-z0-9-]{0,63}(?:\/[a-z][a-z0-9-]{0,63})?$/.test(
+          updates.target,
+        ) &&
+        definition.presentation.screens.some(
+          (screen) => screen.id === updates.target.split('/')[0],
+        ),
+      'Invalid fleet update presentation.',
+    );
+  return freezeDefinition(data);
+}
 
 export function fleetPresentation(module) {
-  if (!Object.hasOwn(descriptors, module?.id)) return {};
-  const descriptor = descriptors[module.id];
-  assert(
-    ['http', 'https'].includes(descriptor.webProtocol) &&
-      module.definition?.kind === 'application' &&
-      module.definition.services.find(
-        (service) => service.id === module.definition.primary,
-      )?.role === 'web' &&
-      module.managed?.ports.some(
-        (port) => port.key === 'gamePort' && port.protocol === 'tcp',
-      ),
-    'Invalid fleet web presentation declaration.',
-  );
-  return {...descriptor};
+  if (!module?.fleet || module.id !== module.definition?.id) return {};
+  if (module.fleet.webProtocol)
+    assert(
+      module.definition.kind === 'application' &&
+        module.managed?.ports.some(
+          (port) => port.key === 'gamePort' && port.protocol === 'tcp',
+        ),
+      'Invalid fleet web presentation declaration.',
+    );
+  return module.fleet;
 }

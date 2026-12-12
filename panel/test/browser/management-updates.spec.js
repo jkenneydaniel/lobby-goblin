@@ -7,7 +7,10 @@ const test = base.extend({page: async ({page}, use) => {
   const routes = trackPageRoutes(page);
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   await page.context().route('**/*', route => new URL(route.request().url()).origin === origins.fleet ? route.continue() : route.abort());
-  await page.route('**/api/hosts', route => route.fulfill({json: {hosts: [{id: local, name: 'This host', local: true, connected: true}]}}));
+  await page.route('**/api/hosts', async route => {
+    const {applications} = await (await route.fetch()).json();
+    return route.fulfill({json: {applications, hosts: [{id: local, name: 'This host', local: true, connected: true}]}});
+  });
   await page.route('**/api/updates/settings', route => route.fulfill({json: {enabled: true, channel: 'preview', revision: 0, editable: true}}));
   await page.route(/\/api\/updates(?:\/check)?$/, route => route.fulfill({json: {current: '0.3.14-alpha', state: 'available', available: true, latest: {tag: 'v99.0.0-alpha', notes: 'Synthetic management release', url: 'https://github.com/jkenneydaniel/lobby-goblin/releases/tag/v99.0.0-alpha'}}}));
   try { await use(page); }
@@ -167,6 +170,30 @@ test('game updates lead to server controls and keep release catalogues optional'
   await expect(entry.locator('[data-application-releases]')).toHaveCount(0);
   await rust.getByRole('button',{name:/Releases for Island crew/}).click();
   await expect(page.locator('[data-application-releases]')).toHaveCount(0);
+});
+
+test('a registered service can expose release news without game controls or a remote-supplied update target', async ({page}) => {
+  const service = {id, name:'Website', game:'web-stack', applicationKind:'service', state:'installed', updates:{view:'versions',target:'untrusted'}};
+  const reads = [];
+  await page.route('**/api/hosts', route => route.fulfill({json:{
+    hosts:[{id:local, name:'This host', local:true, connected:true}],
+    applications:[{id:'web-stack',name:'Web stack',kind:'service',updates:{target:'deployment',view:'news'}}],
+  }}));
+  await page.route('**/api/servers', route => route.fulfill({json:{servers:[
+    service, {...service,id:'b'.repeat(32),game:'unknown',name:'Unregistered'},
+  ]}}));
+  await page.route('**/api/application-releases?*',route=>{
+    reads.push(new URL(route.request().url()).searchParams.get('serverId'));
+    return route.fulfill({json:{game:'web-stack',source:'Fixture',news:[{title:'Service release',url:'https://example.test/',text:'A change'}]}});
+  });
+  await open(page);
+  const entry = page.locator('.update-entry');
+  await expect(entry).toHaveCount(1);
+  await expect(entry.getByRole('link',{name:'Manage updates'})).toHaveAttribute('href','/servers/'+id+'/#deployment');
+  expect(reads).toEqual([]);
+  await entry.getByRole('button',{name:/Releases for Website/}).click();
+  await expect(entry.getByText('Service release')).toBeVisible();
+  expect(reads).toEqual([id]);
 });
 
 test('cancelling a review is explicit and does not describe an installation', async ({page}) => {

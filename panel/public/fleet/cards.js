@@ -3,6 +3,18 @@ import {playerCount} from '../client.js';
 import {icon} from '../icons.js';
 import {applicationLink} from './application-link.js';
 import {serverKey} from './host-paths.js';
+export const isGameServer = (server) =>
+  !server.applicationKind || server.applicationKind === 'game';
+const openServerLabel = (server) =>
+  isGameServer(server) ? 'Open server' : 'Manage application';
+export function serverIcon(server) {
+  const name = server.applicationIcon || 'server';
+  return `<span class="server-game-icon ${esc(name)}">${icon(name)}</span>`;
+}
+export const applicationName = (snapshot, item) =>
+  item.applicationName ||
+  snapshot.games.find((game) => game.id === item.game)?.name ||
+  item.game.replaceAll('-', ' ');
 const connectionAddress = (server) =>
   `<p class="server-address"><code>${esc(server.address || '')}</code>${server.address ? `<button type="button" class="quiet" data-copy-address="${esc(server.manageUrl)}">Copy address</button>` : ''}</p>`;
 const sampleNote =
@@ -84,7 +96,7 @@ function serverActions(server, presentation, admin) {
   const {removed, unavailable} = presentation;
   return removed
     ? removalNote
-    : `<div class="actions"><a class="button primary" href="${esc(server.manageUrl)}">${server.applicationKind === 'application' ? 'Manage application' : 'Open server'}</a>${applicationLink(server, unavailable)}${admin ? managementActions(server, presentation) : ''}</div>`;
+    : `<div class="actions"><a class="button primary" href="${esc(server.manageUrl)}">${openServerLabel(server)}</a>${applicationLink(server, unavailable)}${admin ? managementActions(server, presentation) : ''}</div>`;
 }
 function hostGroups(servers, collapsed) {
   if (!collapsed) return [{servers}];
@@ -112,7 +124,7 @@ export function serverCards(snapshot, admin, collapsed) {
       ? servers
           .map(
             (item) =>
-              `<article class="card"><h2>${esc(item.name)}</h2><p>${esc(item.applicationName || item.game)}</p>${connectionAddress(item)}${applicationLink(item)}<a class="button" href="${esc(item.manageUrl)}">${item.applicationKind === 'application' ? 'Manage application' : 'Open server'}</a></article>`,
+              `<article class="card"><h2>${esc(item.name)}</h2><p>${esc(item.applicationName || item.game)}</p>${connectionAddress(item)}${applicationLink(item)}<a class="button" href="${esc(item.manageUrl)}">${openServerLabel(item)}</a></article>`,
           )
           .join('')
       : '<p>No servers have been assigned to your account yet. Ask an administrator for access.</p>';
@@ -123,20 +135,17 @@ export function serverCards(snapshot, admin, collapsed) {
             `${group.id ? hostHeading(group) : ''}<div class="grid" ${group.id ? `id="host-servers-${esc(group.id)}"` : ''} ${group.collapsed ? 'hidden' : ''}>${group.servers
               .map((server) => {
                 const presentation = serverPresentation(server, snapshot);
-                return `<article class="card"><span class="game">${esc((server.applicationName || server.game).toUpperCase())} · ${esc(server.hostName)}</span><h2>${esc(server.name)}</h2>${statusLabel(presentation)}${connectionAddress(server)}<div class="stats">${server.applicationKind === 'application' ? '' : `<div><strong>${presentation.players}</strong>players</div>`}<div><strong>${esc(server.cpu)} cores</strong>configured CPU limit</div><div><strong>${esc(server.memoryGiB)} GiB</strong>configured memory limit</div></div><div class="stats resource-sample"><div><strong>${esc(presentation.cpuSample)}</strong>sampled CPU</div><div><strong>${esc(presentation.memorySample)}</strong>sampled container memory</div></div><p class="hint">${sampleNote}</p>${serverActions(server, presentation, admin)}</article>`;
+                return `<article class="card"><span class="game">${esc((server.applicationName || server.game).toUpperCase())} · ${esc(server.hostName)}</span><h2>${esc(server.name)}</h2>${statusLabel(presentation)}${connectionAddress(server)}<div class="stats">${!isGameServer(server) ? '' : `<div><strong>${presentation.players}</strong>players</div>`}<div><strong>${esc(server.cpu)} cores</strong>configured CPU limit</div><div><strong>${esc(server.memoryGiB)} GiB</strong>configured memory limit</div></div><div class="stats resource-sample"><div><strong>${esc(presentation.cpuSample)}</strong>sampled CPU</div><div><strong>${esc(presentation.memorySample)}</strong>sampled container memory</div></div><p class="hint">${sampleNote}</p>${serverActions(server, presentation, admin)}</article>`;
               })
               .join('')}</div>`,
         )
         .join('')
-    : '<div class="empty"><h2>Your first server starts here.</h2><p>Create a Factorio factory or a Rust island on this machine or a paired game host.</p></div>';
+    : '<div class="empty"><h2>Your first server starts here.</h2><p>Choose a game or application to run on this machine or a paired host.</p></div>';
 }
 function tableActions(server, presentation, admin) {
   if (presentation.removed) return removalNote;
   const target = esc(server.manageUrl),
-    openLabel =
-      server.applicationKind === 'application'
-        ? 'Manage application'
-        : 'Open server';
+    openLabel = openServerLabel(server);
   return `<div class="server-direct-actions"><a class="button quiet" href="${target}" data-server-focus="open:${target}" aria-label="${openLabel}">${icon('arrow-right')}<span>Open</span></a><button class="quiet server-copy" type="button" data-server-focus="copy:${target}" data-copy-address="${target}" aria-label="Copy address" title="Copy address" ${server.address ? '' : 'disabled'}>${icon('copy')}<span>Copy address</span></button><details class="server-row-details" data-server-details="${target}"><summary data-server-focus="details:${target}" aria-label="Details for ${esc(server.name)}" title="Server details">${icon('dots')}</summary><div class="server-detail-panel"><dl><dt>Address</dt><dd><code>${esc(server.address || '—')}</code></dd><dt>CPU limit</dt><dd>${esc(server.cpu)} cores</dd><dt>Memory limit</dt><dd>${esc(server.memoryGiB)} GiB</dd><dt>Sampled CPU</dt><dd>${esc(presentation.cpuSample)}</dd><dt>Sampled memory</dt><dd>${esc(presentation.memorySample)}</dd></dl>${admin ? managementActions(server, presentation) : ''}</div></details></div>${applicationLink(server, presentation.unavailable)}`;
 }
 export function serverTable(snapshot, admin, collapsed) {
@@ -152,17 +161,8 @@ export function serverTable(snapshot, admin, collapsed) {
         `${group.id ? `<tbody class="server-host-heading" role="rowgroup"><tr role="row"><td colspan="6" role="cell">${hostHeading(group)}</td></tr></tbody>` : ''}<tbody class="server-host-rows" role="rowgroup" ${group.id ? `id="host-servers-${esc(group.id)}"` : ''} ${group.collapsed ? 'hidden' : ''}>${group.servers
           .map((server) => {
             const presentation = serverPresentation(server, snapshot),
-              appIcon =
-                server.game === 'factorio'
-                  ? 'grid-dots'
-                  : server.game === 'rust'
-                    ? 'shield-check'
-                    : 'server',
-              players =
-                server.applicationKind === 'application'
-                  ? '—'
-                  : presentation.players;
-            return `<tr class="server-row" role="row"><th class="server-name" scope="row" role="rowheader" aria-label="${esc(server.name)}"><span class="server-game-icon ${appIcon}">${icon(appIcon)}</span><span><strong>${esc(server.name)}</strong><small>${esc(server.applicationName || server.game)}${group.id ? '' : ' · ' + esc(server.hostName)}</small></span></th><td class="server-state" role="cell">${statusLabel(presentation)}</td><td class="server-players" role="cell">${players}${players === '—' ? '' : '<span> players</span>'}</td><td class="server-metric" role="cell">${esc(presentation.cpuSample)}</td><td class="server-metric" role="cell">${esc(presentation.memorySample)} <small>/ ${esc(server.memoryGiB)} GiB</small></td><td class="server-row-actions" role="cell">${tableActions(server, presentation, admin)}</td></tr>`;
+              players = !isGameServer(server) ? '—' : presentation.players;
+            return `<tr class="server-row" role="row"><th class="server-name" scope="row" role="rowheader" aria-label="${esc(server.name)}">${serverIcon(server)}<span><strong>${esc(server.name)}</strong><small>${esc(server.applicationName || server.game)}${group.id ? '' : ' · ' + esc(server.hostName)}</small></span></th><td class="server-state" role="cell">${statusLabel(presentation)}</td><td class="server-players" role="cell">${players}${players === '—' ? '' : '<span> players</span>'}</td><td class="server-metric" role="cell">${esc(presentation.cpuSample)}</td><td class="server-metric" role="cell">${esc(presentation.memorySample)} <small>/ ${esc(server.memoryGiB)} GiB</small></td><td class="server-row-actions" role="cell">${tableActions(server, presentation, admin)}</td></tr>`;
           })
           .join('')}</tbody>`,
     )
