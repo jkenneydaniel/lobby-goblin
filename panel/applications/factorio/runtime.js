@@ -4,6 +4,13 @@ import crypto from 'node:crypto';
 import {assert, writeJSON} from '../../common.js';
 import {readScopedFile, readScopedJSON} from '../../core/helper-workspace.js';
 
+// Keep these selectable while snapshots from the previous wrappers exist.
+// The host checks the manifest and destination policy again at creation.
+export const previousBundledImage =
+  'ghcr.io/jkenneydaniel/factorio-server:2.0.77-fc.3';
+export const previousRuntimeImage =
+  'ghcr.io/jkenneydaniel/factorio-server:runtime-fc.1';
+
 export const runtimeSoftware = Object.freeze({
   version: 1,
   mode: 'runtime',
@@ -14,7 +21,7 @@ export const runtimeSoftware = Object.freeze({
 });
 export const runtimeImagePolicy = Object.freeze({
   version: 1,
-  defaultImage: 'ghcr.io/jkenneydaniel/factorio-server:runtime-fc.1',
+  defaultImage: 'ghcr.io/jkenneydaniel/factorio-server:runtime-fc.2',
   referencePattern:
     '^ghcr\\.io/jkenneydaniel/factorio-server:runtime-fc\\.(?<revision>[1-9]\\d*)$',
   architecture: 'amd64',

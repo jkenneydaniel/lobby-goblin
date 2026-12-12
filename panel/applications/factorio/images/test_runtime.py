@@ -227,7 +227,7 @@ class OwnershipTests(unittest.TestCase):
             (nested / "control.lua").write_text("preserve")
             (external / "mod.zip").write_bytes(b"preserve")
             paths = [nested, external, data / "mods", data]
-            entries = list(startup.ownership_entries(paths))
+            entries = list(map(Path, startup.ownership_entries(paths)))
             self.assertEqual(len(entries), len(set(entries)))
             self.assertEqual(set(entries), {data, data / "mods", nested,
                                            nested / "control.lua", external, external / "mod.zip"})
@@ -250,11 +250,11 @@ class OwnershipTests(unittest.TestCase):
             link = data / "linked"
             link.symlink_to(external, target_is_directory=True)
             (data / "broken").symlink_to(root / "missing")
-            self.assertEqual(set(startup.ownership_entries([data])),
+            self.assertEqual(set(map(Path, startup.ownership_entries([data]))),
                              {data, link, data / "broken"})
             # A separately configured directory beneath a link must still be
             # visited: the parent walk deliberately never followed that link.
-            entries = list(startup.ownership_entries([data, link / "nested"]))
+            entries = list(map(Path, startup.ownership_entries([data, link / "nested"])))
             self.assertEqual(len(entries), len(set(entries)))
             self.assertIn(link / "nested/keep", entries)
             self.assertEqual((external / "nested/keep").read_bytes(), b"preserve")
@@ -291,6 +291,33 @@ class RconTests(unittest.TestCase):
             self.assertEqual(rcon.execute("/players", "secret"), "Hello 工程師")
         self.assertEqual(sock.sent[0], rcon.packet(1, 3, "secret"))
         self.assertEqual(sock.sent[1], rcon.packet(2, 2, "/players") + rcon.packet(3, 2, "/version"))
+
+    def test_fixed_status_commands_use_one_session_and_preserve_split_replies(self):
+        for option, count in [("--lobby-status", 2), ("--lobby-status-full", 4)]:
+            replies = ["Engine", "1 hour", "123", "2.0.77"][:count]
+            commands = ["/players online", "/time", "/seed", "/version"][:count]
+            sock = FakeSocket(rcon.packet(1, 2, "") + rcon.packet(2, 0, "工程師 ") +
+                              b"".join(rcon.packet(n, 0, text) for n, text in enumerate(replies, 2)) +
+                              rcon.packet(count + 2, 0, "marker"))
+            with patch.object(rcon.socket, "create_connection", return_value=sock) as connect:
+                self.assertEqual(json.loads(rcon.execute(option, "secret")), ["工程師 Engine", *replies[1:]])
+                connect.assert_called_once()
+            self.assertEqual(sock.sent, [rcon.packet(1, 3, "secret"),
+                             b"".join(rcon.packet(n, 2, text) for n, text in enumerate(commands + ["/version"], 2))])
+
+    def test_empty_player_reply_still_needs_a_packet_and_time_reply(self):
+        sock = FakeSocket(rcon.packet(1, 2, "") + rcon.packet(2, 0, "") +
+                          rcon.packet(3, 0, "1 hour") + rcon.packet(4, 0, "marker"))
+        with patch.object(rcon.socket, "create_connection", return_value=sock):
+            self.assertEqual(json.loads(rcon.execute("--lobby-status", "secret")), ["", "1 hour"])
+
+    def test_missing_or_malformed_status_is_never_reported_as_ready(self):
+        for response in (rcon.packet(4, 0, ""), rcon.packet(3, 0, "time") + rcon.packet(2, 0, "players"),
+                         rcon.packet(2, 2, ""), rcon.packet(5, 0, "")):
+            sock = FakeSocket(rcon.packet(1, 2, "") + response)
+            with patch.object(rcon.socket, "create_connection", return_value=sock):
+                with self.assertRaises(ValueError):
+                    rcon.execute("--lobby-status", "secret")
 
     def test_authentication_rejection_does_not_send_a_command(self):
         sock = FakeSocket(rcon.packet(-1, 2, ""))

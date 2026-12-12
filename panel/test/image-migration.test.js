@@ -1,10 +1,17 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {replacementSpec,ensureOwnedImage,assertCleanStop} from '../core/image-migration.js';
-import {legacyImage,ownedImages,snapshotImageCompatible} from '../core/game-images.js';
+import {legacyImage,migrationImage,ownedImages,snapshotImageCompatible} from '../core/game-images.js';
 import {fixture} from './image-migration-fixture.js';
 test('legacy references are migration-only, exact known versions and immutable Rust input',()=>{
  assert.equal(legacyImage('factorio','factoriotools/factorio:2.0.77'),true);assert.equal(legacyImage('factorio','factoriotools/factorio:2.0.78'),false);assert.equal(legacyImage('rust','didstopia/rust-server:latest'),false);
  assert.equal(snapshotImageCompatible('factorio','factoriotools/factorio:2.0.77',ownedImages.factorio),true);assert.equal(snapshotImageCompatible('factorio','factoriotools/factorio:2.0.76',ownedImages.factorio),false);
+ const prior='ghcr.io/jkenneydaniel/factorio-server:2.0.77-fc.3';
+ assert.equal(migrationImage('factorio',prior),false);
+ assert.equal(snapshotImageCompatible('factorio','factoriotools/factorio:2.0.77',prior),true);
+ assert.equal(snapshotImageCompatible('factorio',prior,ownedImages.factorio),true);
+ assert.equal(snapshotImageCompatible('factorio',prior+'@sha256:'+'b'.repeat(64),ownedImages.factorio+'@sha256:'+'c'.repeat(64)),true);
+ assert.equal(snapshotImageCompatible('factorio',prior,ownedImages.factorio.replace('2.0.77','2.0.78')),false);
+ assert.equal(snapshotImageCompatible('factorio',ownedImages.factorio,prior),false);
  assert.equal(snapshotImageCompatible('rust',ownedImages.rust,ownedImages.factorio),false);
  assert.equal(snapshotImageCompatible('rust',ownedImages.rust+'@sha256:'+'a'.repeat(64),ownedImages.rust),true);
  assert.equal(snapshotImageCompatible('rust',ownedImages.rust+'@sha256:'+'a'.repeat(64),ownedImages.rust+'@sha256:'+'b'.repeat(64)),false);

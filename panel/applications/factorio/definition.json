@@ -16,7 +16,7 @@
         "version": 1,
         "imagePolicy": {
           "version": 1,
-          "defaultImage": "ghcr.io/jkenneydaniel/factorio-server:2.0.77-fc.3",
+          "defaultImage": "ghcr.io/jkenneydaniel/factorio-server:2.0.77-fc.4",
           "referencePattern": "^ghcr\\.io/jkenneydaniel/factorio-server:(?<engine>2\\.0\\.\\d+)-fc\\.(?<revision>[1-9]\\d*)$",
           "architecture": "amd64",
           "labels": {

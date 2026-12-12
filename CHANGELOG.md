@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.46-alpha — 2026-12-12
+
+- Factorio shares overlapping dashboard and player refreshes. New images use one RCON connection per sample. Previous images retain single-command support.
+- Bundled Factorio 2.0.77-fc.4 and runtime-fc.2 reduce startup file checks. Runtime activation verifies each release once under the installation lock. Save behavior and the bundled game version are unchanged.
+- Servers and snapshots load independently and retain read-only information during host outages. (#204, #207)
+- The application catalogue includes a managed Laravel starter with SQLite, a scheduler and a queue worker. (#205, #206)
+
 ## 0.3.45-alpha — 2026-11-19
 
 - Hosts uses a desktop table and stacked mobile cards with connection filters, search, and shortcuts to each host’s servers. (#199)

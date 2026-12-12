@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -19,13 +20,14 @@ MAX_TREE = 2 * 1024 * 1024 * 1024
 
 
 def ordinary(file, directory=False):
-    if file.is_symlink() or not (file.is_dir() if directory else file.is_file()):
+    info = file.lstat()
+    if not (stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode)):
         raise ValueError("Runtime storage must contain ordinary files and directories")
+    return info
 
 
 def read_json(file):
-    ordinary(file)
-    if file.stat().st_size > 8 * 1024 * 1024:
+    if ordinary(file).st_size > 8 * 1024 * 1024:
         raise ValueError("Oversized runtime metadata")
     return json.loads(file.read_text())
 
@@ -119,8 +121,7 @@ def inventory(root):
             ordinary(Path(parent) / name, True)
         for name in sorted(names):
             file = Path(parent) / name
-            ordinary(file)
-            info = file.stat()
+            info = ordinary(file)
             if info.st_nlink != 1:
                 raise ValueError("Hard-linked runtime file")
             total += info.st_size
@@ -224,6 +225,7 @@ def boot(data, initial="stable", downloader=fetch, resolver=selection, probe=Non
         active = root / "installed.json"
         receipt = checked(read_json(active)) if active.exists() or active.is_symlink() else None
         request = root / "request.json"
+        game = None
         if request.exists() or request.is_symlink():
             wanted = checked(read_json(request))
             if not re.fullmatch(r"[a-f0-9-]{36}", wanted.get("operation", "")):
@@ -248,7 +250,10 @@ def boot(data, initial="stable", downloader=fetch, resolver=selection, probe=Non
                 wanted = resolver(initial)
             game, receipt = install(root, wanted, downloader, probe)
             atomic_json(active, receipt)
-        game = verify(root / "releases" / release_key(receipt), receipt)
+        # install() already inventoried the staged tree or verified the cached
+        # release under this same lock. Restarts and crash replay still verify.
+        if game is None:
+            game = verify(root / "releases" / release_key(receipt), receipt)
         return game, fd
     except BaseException:
         os.close(fd)

@@ -1,10 +1,11 @@
 ARG BASE_IMAGE=debian:bookworm-slim@sha256:a4672c0cb26fbdde88e38fa2dfb6c681942306680e41e4378b28770b6e79ee91
 FROM ${BASE_IMAGE}
 ARG TARGETARCH
-ARG IMAGE_REVISION=1
+ARG IMAGE_REVISION=2
 LABEL org.opencontainers.image.title="Lobby Goblin Factorio runtime" \
       org.opencontainers.image.source="https://github.com/jkenneydaniel/lobby-goblin" \
       org.opencontainers.image.version="runtime-fc.${IMAGE_REVISION}" \
+      io.lobby-goblin.rcon-status="1" \
       io.lobby-goblin.compatibility="1" \
       io.lobby-goblin.software-delivery="runtime" \
       io.lobby-goblin.image-revision="${IMAGE_REVISION}"

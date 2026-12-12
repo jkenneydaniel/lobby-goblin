@@ -97,7 +97,8 @@ test('authenticated panel and controller manage isolated worlds, backups, and fa
   await t.test('dashboard reports real controller data',async()=>{const result=await request('/status');assert.equal(result.status,200);const value=await result.json();assert.deepEqual(value.players,['TestEngineer']);assert.equal(value.currentWorld,'Original.zip');assert.equal(value.seed,'12345');});
   await t.test('fresh dashboard samples retain live player/time checks and reuse stable metadata',async()=>{
     await delay(3100);let before=gameQueries.length;
-    assert.equal((await (await request('/status')).json()).ready,true);
+    const reads=await Promise.all(['/status','/players','/status','/players','/status'].map(async route=>(await request(route)).json()));
+    for(const value of reads)assert.equal(value.ready??value.available,true);
     assert.deepEqual(gameQueries.slice(before),['/players online','/time']);
     startedAt=new Date().toISOString();await delay(3100);before=gameQueries.length;
     assert.equal((await (await request('/status')).json()).ready,true);

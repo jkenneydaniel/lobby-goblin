@@ -28,15 +28,31 @@ export function createServerDialog({
     Number.isFinite(Date.parse(snapshot.created))
       ? formatDate(snapshot.created)
       : 'Unknown date';
+  function matchesImage(image, current, previous) {
+    return (
+      sameImageReference(image, current) ||
+      (Array.isArray(previous) &&
+        previous.some((source) => sameImageReference(image, source)))
+    );
+  }
+  function runtimeSnapshot(snapshot, game) {
+    return (
+      game.runtimeImage &&
+      matchesImage(
+        snapshot.image,
+        game.runtimeImage,
+        game.runtimeSnapshotImages,
+      )
+    );
+  }
   function compatibleSnapshots(game) {
     if (!game) return [];
     return getSnapshots().filter(
       (snapshot) =>
         snapshot.hostId === $('#create').elements.hostId.value &&
         snapshot.game === game.id &&
-        (sameImageReference(snapshot.image, game.image) ||
-          (game.runtimeImage &&
-            sameImageReference(snapshot.image, game.runtimeImage))) &&
+        (matchesImage(snapshot.image, game.image, game.snapshotImages) ||
+          runtimeSnapshot(snapshot, game)) &&
         !snapshot.unavailable,
     );
   }
@@ -128,7 +144,7 @@ export function createServerDialog({
     $('#clone-note').hidden = !clone;
     if (clone && game?.runtimeImage) {
       f.elements.softwareMode.value =
-        snapshot && sameImageReference(snapshot.image, game.runtimeImage)
+        snapshot && runtimeSnapshot(snapshot, game)
           ? game.runtimeKey || 'runtime'
           : game.defaultSoftwareMode || 'image';
     }

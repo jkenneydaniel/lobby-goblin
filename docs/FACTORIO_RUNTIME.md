@@ -4,7 +4,7 @@ Factorio supports two installation modes. Existing servers and the default
 standalone Compose configuration keep the bundled `2.0.x-fc.N` images. A new
 managed server can explicitly choose **Install latest stable once, then select
 versions independently**. That selects the separate
-`ghcr.io/jkenneydaniel/factorio-server:runtime-fc.1` wrapper image. Its revision
+`ghcr.io/jkenneydaniel/factorio-server:runtime-fc.2` wrapper image. Its revision
 describes the wrapper, not a Factorio release. The host still requires a published,
 compatible image and immutable registry digest before provisioning it.
 
@@ -20,6 +20,9 @@ can be selected through `FACTORIO_VERSION` for an explicitly prepared standalone
 runtime. The entrypoint downloads an exact release, checks its official SHA-256,
 rejects unsafe archive paths and links, checks the binary's reported version,
 records the complete file inventory, and publishes an installed receipt atomically.
+Activation reuses the inventory collected under the exclusive installation
+lock. Each offline restart or interrupted activation replay still verifies the
+entire release against its receipt before launching the game.
 Software lives in `/factorio/runtime/releases/<version>-<archive-sha256>`;
 `/factorio/runtime/installed.json` selects the active release. Ordinary restarts
 verify and reuse it without querying the release service or requiring network

@@ -1,6 +1,6 @@
 import {retained} from './retained.js';
 import {imageMatch} from '../../core/image-policy.js';
-import {runtimeSoftware,runtimeImagePolicy,runtimeReceipt} from './runtime.js';
+import {runtimeSoftware,runtimeImagePolicy,runtimeReceipt,previousBundledImage,previousRuntimeImage} from './runtime.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {writeJSON} from '../../common.js';
@@ -52,6 +52,7 @@ export const managed = compileManagedDefinition(definition,{
       });
   },
   snapshots: {
+    previousImages: Object.freeze([previousBundledImage,previousRuntimeImage]),
     compatible: (from, to) => !!imageMatch(runtimeImagePolicy,from)&&!!imageMatch(runtimeImagePolicy,to)||snapshotImageCompatible('factorio', from, to),
     collect: collectSnapshot,
     restore: restoreSnapshot,
