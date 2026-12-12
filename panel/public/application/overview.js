@@ -207,10 +207,13 @@ export function createOverview({
       .catch(() => {
         if (ctx.isCurrent()) health.textContent = 'Backup health unavailable.';
       });
-    loading = false;
+    if (ctx.isCurrent()) loading = false;
   }
   return {
     mount(ctx) {
+      // The router retains this controller, but each mount gets a fresh card.
+      loading = false;
+      nextCheck = 0;
       setup(ctx);
       const find = (s) => ctx.root.querySelector(s);
       for (const id of ['logs', 'operations'])

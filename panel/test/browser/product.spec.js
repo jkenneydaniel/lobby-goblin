@@ -3167,6 +3167,12 @@ test('Overview shows authorized observations and switches equivalent sections by
   await expect(dialog.getByRole('link',{name:/Local world/})).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
+  await page.route('**/api/backups',route=>route.fulfill({json:{
+    health:{count:0,alerts:['No recent backup']},schedule:{enabled:false}
+  }}));
+  await followPanelLink(page,'Overview');
+  await expect(page.locator('[data-health]')).toContainText('No recent backup');
+  await expect(page.locator('[data-health]')).toContainText('Schedule off');
 });
 
 test('member switcher uses assigned inventory and Overview avoids forbidden reads',async({page})=>{
@@ -3214,6 +3220,27 @@ test('people filters and saved-access comparison work without changing any grant
   await page.screenshot({path:info.outputPath('access-matrix.png')});
   await mySignIn(page);
   await expect(page.locator('[data-password]')).toBeVisible();
+});
+
+test('opening another account from People clears the previous access draft indicator',async({page})=>{
+  await page.route('**/api/accounts',async route=>{
+    const response=await route.fetch();
+    const accounts=await response.json();
+    accounts.users.push({username:'Second',role:'member',grants:{}});
+    await route.fulfill({response,json:accounts});
+  });
+  await login(page,'fleet','Preview');
+  await followPanelLink(page,'Accounts');
+  await page.getByRole('button',{name:'Server access',exact:true}).click();
+  const form=page.locator('[data-assignments]');
+  await form.locator('[value="settings.read"]').click();
+  await expect(form.locator('[data-draft]')).toBeVisible();
+  await page.getByRole('button',{name:'People',exact:true}).click();
+  await page.locator('.account-entry summary').filter({hasText:'Second'}).click();
+  await page.getByRole('button',{name:'Edit server access'}).click();
+  await expect(form.locator('[name=username]')).toHaveValue('Second');
+  await expect(form.locator('[value="settings.read"]')).not.toBeChecked();
+  await expect(form.locator('[data-draft]')).toBeHidden();
 });
 
 test('Laravel Overview uses the combined health check, web address and container readings', async ({page},info)=>{

@@ -78,7 +78,7 @@ export function mountPermissionEditor(
             group.querySelectorAll(':checked').length + ' selected';
         }
       }
-      form.addEventListener('change', () => {
+      form.querySelector('fieldset').addEventListener('change', () => {
         countSelections();
         const saved = selected().grants?.[form.elements.scope.value] || [];
         form.querySelector('[data-draft]').hidden = [
@@ -111,6 +111,7 @@ export function mountPermissionEditor(
           .forEach(
             (input) => (input.checked = permissions.includes(input.value)),
           );
+        form.querySelector('[data-draft]').hidden = true;
         if (comparison.open) compare();
         countSelections();
         const count = Object.keys(user.grants || {}).length;
