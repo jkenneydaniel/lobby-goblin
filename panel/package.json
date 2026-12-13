@@ -1,6 +1,6 @@
 {
   "name": "lobby-goblin",
-  "version": "0.3.46-alpha",
+  "version": "0.3.47-alpha",
   "private": true,
   "type": "module",
   "scripts": {

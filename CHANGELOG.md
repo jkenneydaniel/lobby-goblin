@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.47-alpha — 2026-12-13
+
+- Server pages share navigation and live overviews. Updates and account access are easier to review. (#209)
+- The Servers page prioritizes visible rows and flags issues for administrators. Overview adds performance history for the last hour, day and week. Administrators can shorten retention or turn it off. (#210)
+- Factorio can compare archives, test a saved world offline and recover an interrupted restore. Upgrade checks flag incompatible mods. (#210)
+- Administrators can schedule maintenance with readiness checks and optional countdowns. Rust adds plugin checks and reviewed map or blueprint wipes with a verified backup. (#210)
+- The Laravel starter image `13.46.0-lg.2` adds role health checks, failed counter job retries, key rotation and an HTTPS origin. Upgrade through a stopped snapshot clone and retain the original for rollback. (#210)
+- Minecraft Java `26.4-lg.1` is a vanilla preview for Linux amd64. Each installation requires explicit EULA acceptance. Stopped backups are limited to 64 MiB. (#210)
+
 ## 0.3.46-alpha — 2026-12-12
 
 - Factorio shares overlapping dashboard and player refreshes. New images use one RCON connection per sample. Previous images retain single-command support.
