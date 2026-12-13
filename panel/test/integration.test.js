@@ -16,13 +16,13 @@ const project=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function freePort(){const server=http.createServer();await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const port=server.address().port;await new Promise(resolve=>server.close(resolve));return port;}
 
-test('authenticated panel and controller manage isolated worlds, backups, and failed switch recovery',{timeout:30000},async t=>{
-  const root=await fs.mkdtemp(path.join(os.tmpdir(),'factorio-panel-test-')),data=path.join(root,'data'),backups=path.join(root,'backups'),state=path.join(root,'state'),auth=path.join(root,'auth');
+test('authenticated panel and controller manage isolated worlds, backups, and failed switch recovery',{timeout:90000},async t=>{
+  const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'factorio-panel-test-'))),data=path.join(root,'data'),backups=path.join(root,'backups'),state=path.join(root,'state'),auth=path.join(root,'auth');
   for(const dir of [path.join(data,'saves'),path.join(data,'config'),path.join(data,'mods'),path.join(backups,'panel-worlds'),state,auth])await fs.mkdir(dir,{recursive:true});
   const save=makeZip([{name:'world/level.dat0',data:Buffer.from('test map data')}]);
   await fs.writeFile(path.join(data,'saves/Original.zip'),save);await fs.writeFile(path.join(backups,'panel-worlds/Next.zip'),save);await fs.writeFile(path.join(backups,'panel-worlds/Broken.zip'),save);
   const settings={name:'Test factory',description:'',max_players:0,auto_pause:true,autosave_interval:5,autosave_slots:10,require_user_verification:false,visibility:{public:false,lan:true}};
-  await fs.writeFile(path.join(data,'config/server-settings.json'),JSON.stringify(settings));await fs.writeFile(path.join(data,'mods/mod-list.json'),'{}');
+  await fs.writeFile(path.join(data,'config/server-settings.json'),JSON.stringify(settings));await fs.writeFile(path.join(data,'mods/mod-list.json'),'{"mods":[]}');
   const log=path.join(data,'factorio-current.log');await fs.writeFile(log,'0.000 Loading map /factorio/saves/Original.zip: 100 bytes.\n');
   await fs.writeFile(path.join(auth,'users.json'),JSON.stringify({admin:{...hashPassword('test-admin-password'),role:'admin'},viewer:{...hashPassword('test-viewer-password'),role:'viewer'}}));
   const tokenFile=path.join(root,'controller-token');await fs.writeFile(tokenFile,'test-controller-token');
@@ -89,12 +89,48 @@ test('authenticated panel and controller manage isolated worlds, backups, and fa
   }
   await t.test('unauthenticated access, cross-site requests, and viewer mutations are rejected',async()=>{
     assert.equal((await fetch(origin+'/api/status')).status,401);
+    assert.equal((await request('/status?attention=1',{user:viewer})).status,403);
+    assert.equal((await (await request('/status?attention=1')).json()).attention.backupMissing,true);
+    assert.equal((await (await request('/status')).json()).attention,undefined);
     assert.equal((await request('/jobs',{method:'POST',body:{action:'save'},csrf:false})).status,403);
     assert.equal((await request('/jobs',{method:'POST',body:{action:'save'},user:viewer})).status,403);
     assert.equal((await fetch(origin+'/api/jobs',{method:'POST',headers:{origin:'https://other.example',cookie:admin.cookie,'x-csrf-token':admin.csrf},body:'{}'})).status,403);
     assert.equal((await request('/jobs',{method:'POST',body:{action:'switch',params:{}}})).status,400);
   });
+  await t.test('only administrators can confirm and cancel maintenance windows',async()=>{
+    const body={operation:'schedule',action:'restart',startAt:new Date(Date.now()+3600000).toISOString(),windowMinutes:30,countdown:60,waitEmpty:true,backup:true,confirm:true};
+    assert.equal((await request('/maintenance',{user:viewer})).status,403);
+    assert.equal((await request('/maintenance',{method:'POST',body,user:viewer})).status,403);
+    assert.equal((await request('/maintenance',{method:'POST',body,csrf:false})).status,403);
+    const journal=path.join(state,'factorio-restore.json');
+    const dirs={saves:'1/2',config:'1/3',mods:'1/4'};
+    await fs.writeFile(journal,JSON.stringify({version:1,id:crypto.randomUUID(),running:true,name:'hold.zip',old:dirs,next:dirs}),{flag:'wx'});
+    try {
+      assert.equal((await request('/maintenance',{method:'POST',body})).status,409);
+      assert.equal((await (await request('/backups')).json()).restoreRecovery.name,'hold.zip');
+    } finally { await fs.unlink(journal); }
+    const response=await request('/maintenance',{method:'POST',body});
+    assert.equal(response.status,200,await response.clone().text());
+    const plan=await response.json();
+    assert.equal(plan.scheduledBy,'admin');
+    assert.equal((await (await request('/maintenance')).json()).pending.id,plan.id);
+    assert.equal((await request('/maintenance',{method:'POST',body:{operation:'cancel',id:plan.id,confirm:true}})).status,200);
+    assert.equal((await (await request('/maintenance')).json()).history[0].state,'cancelled');
+  });
   await t.test('dashboard reports real controller data',async()=>{const result=await request('/status');assert.equal(result.status,200);const value=await result.json();assert.deepEqual(value.players,['TestEngineer']);assert.equal(value.currentWorld,'Original.zip');assert.equal(value.seed,'12345');});
+  await t.test('performance history scopes its aggregate reads and reserves retention changes for administrators',async()=>{
+    const history='/metrics-history?range=1h', body={days:0,previousDays:7,confirm:true};
+    const result=await request(history,{user:viewer});
+    assert.equal(result.status,200);
+    const record=await result.json();
+    assert.equal(record.samples.at(-1).players,1);
+    assert.doesNotMatch(JSON.stringify(record),/TestEngineer|Original.zip/);
+    assert.equal((await request('/metrics-history',{method:'POST',user:viewer,body})).status,403);
+    assert.equal((await request('/metrics-history',{method:'POST',csrf:false,body})).status,403);
+    assert.equal((await request('/metrics-history',{method:'POST',body})).status,200);
+    assert.deepEqual((await (await request(history)).json()).samples,[]);
+    assert.equal((await request('/metrics-history',{method:'POST',body})).status,409);
+  });
   await t.test('fresh dashboard samples retain live player/time checks and reuse stable metadata',async()=>{
     await delay(3100);let before=gameQueries.length;
     const reads=await Promise.all(['/status','/players','/status','/players','/status'].map(async route=>(await request(route)).json()));
@@ -200,6 +236,7 @@ test('authenticated panel and controller manage isolated worlds, backups, and fa
     assert.equal((await request('/jobs',{method:'POST',body:{action:'create',params:{configuration:invalid}}})).status,400);
     const scriptsBefore=activeScripts;
     const created=await action('create',{name:'Custom',seed:'987654',configuration,preview:true,activate:false});assert.equal(created.state,'succeeded',created.message);
+    assert.match(created.message,/World generation took [0-9.]+ s\. Preview took [0-9.]+ s\./);
     assert.equal(generatedConfiguration.map_gen_settings.seed,987654);delete generatedConfiguration.map_gen_settings.seed;const expected=structuredClone(configuration);delete expected.map_gen_settings.seed;assert.deepEqual(generatedConfiguration,expected);
     assert.equal(activeScripts,scriptsBefore);assert.equal(current,'Original.zip');assert.equal(running,true);assert.ok((await fs.stat(path.join(backups,'panel-worlds/Custom.zip'))).size);assert.equal((await (await request('/worlds')).json()).worlds.find(w=>w.name==='Custom').hasPreview,true);assert.equal(helpers.size,0);
     const prepared=await action('world-options');assert.equal(prepared.state,'succeeded',prepared.message);const copied=await (await request('/world-options')).json();assert.equal(copied.copied.sourceWorld,'Original.zip');assert.deepEqual(copied.copied.configuration,worldDefaults);assert.equal(activeScripts,scriptsBefore);assert.equal(current,'Original.zip');
@@ -239,17 +276,34 @@ test('authenticated panel and controller manage isolated worlds, backups, and fa
     const entries=zipEntries(Buffer.from(await result.arrayBuffer()));assert.ok(entries.some(entry=>entry.name==='saves/Original.zip'));assert.ok(entries.some(entry=>entry.name==='config/server-settings.json'));for(const entry of entries)entry.read();
     assert.equal(list.backups[0].validation.ok,true);assert.equal(list.health.verifiedCount,2);assert.equal((await action('verify-backup',{name:list.backups[0].relative})).state,'succeeded');
   });
+  await t.test('Factorio comparison and upgrade checks require access to the selected server',async()=>{
+    const {backups:archives}=await (await request('/backups')).json();
+    const query='/compare-backups?'+new URLSearchParams({from:archives[1].relative,to:archives[0].relative});
+    assert.equal((await request(query,{user:viewer})).status,403);
+    const compared=await request(query);
+    assert.equal(compared.status,200);
+    assert.equal((await compared.json()).current,'Original.zip');
+    const mods='/upgrade-mods?version=2.0.78';
+    assert.equal((await request(mods,{user:viewer})).status,403);
+    assert.deepEqual(await (await request(mods)).json(),{checked:0,version:'2.0.78'});
+  });
   await t.test('completed onboarding persists into later authenticated sessions',async()=>{
     const result=await request('/onboarding',{method:'POST',body:{complete:true}});assert.equal(result.status,200,await result.clone().text());
     const fresh=await login('admin','test-admin-password');const value=await (await request('/session',{user:fresh})).json();assert.equal(value.onboarding.completed,true);assert.ok(value.onboarding.completedAt);
   });
   await t.test('saved map and shared pins enforce explored bounds and read-only permissions',async()=>{
     assert.equal((await (await request('/map')).json()).snapshot,null);
-    await fs.writeFile(path.join(state,'map.json'),JSON.stringify({world:'Original.zip',seed:123,chunks:[{x:0,y:0,tiles:[1,256]}]}));
+    const created=new Date().toISOString(),metrics=path.join(state,'map-export-metrics.json');
+    const timings={workerMs:1250,prepareMs:25,decodeMs:102};
+    await fs.writeFile(metrics,JSON.stringify({version:1,created,...timings,jobId:'private'}));
+    await fs.writeFile(path.join(state,'map.json'),JSON.stringify({created,world:'Original.zip',seed:123,chunks:[{x:0,y:0,tiles:[1,256]}]}));
     assert.equal((await request('/pins',{method:'POST',body:{label:'Mine',x:5,y:6},user:viewer})).status,403);
     assert.equal((await request('/pins',{method:'POST',body:{label:'Hidden',x:1000,y:1000}})).status,400);
     assert.equal((await request('/pins',{method:'POST',body:{label:'Mine',x:5,y:6}})).status,200);
     const map=await (await request('/map',{user:viewer})).json();assert.equal(map.pins.length,1);assert.equal(map.staleWorld,false);
+    assert.deepEqual(map.timings,timings);
+    await fs.writeFile(metrics,JSON.stringify({version:1,created:'old',...timings}));
+    assert.equal((await (await request('/map')).json()).timings,null);
     await request('/pins',{method:'POST',body:{remove:map.pins[0].id}});assert.equal((await (await request('/map')).json()).pins.length,0);
   });
   await t.test('map refresh preferences require administrator permissions and CSRF and persist without game commands',async()=>{
@@ -293,7 +347,16 @@ test('authenticated panel and controller manage isolated worlds, backups, and fa
   await t.test('full backup restore recovers saves and settings together',async()=>{
     assert.equal((await action('live-tracking',{enabled:true,confirm:true,world:'Next.zip',seed:12345})).state,'succeeded');
     const list=await (await request('/backups')).json(),original=list.backups.find(item=>item.relative.endsWith('-manual.zip'));
-    const result=await action('restore',{name:original.relative,confirm:true});assert.equal(result.state,'succeeded',result.message);
+    const previewUrl='/restore-preview?name='+encodeURIComponent(original.relative);
+    assert.equal((await request(previewUrl,{user:viewer})).status,403);
+    const preview=await (await request(previewUrl)).json();
+    assert.equal(preview.world,'Original.zip');
+    assert.equal(preview.current,'Next.zip');
+    assert.equal((await action('restore',{name:original.relative,confirm:true,review:'stale'})).state,'failed');
+    assert.equal(running,true);
+    await fs.writeFile(path.join(data,'config/rconpw'),'fixture-current');
+    const result=await action('restore',{name:original.relative,confirm:true,review:preview.review});assert.equal(result.state,'succeeded',result.message);
+    assert.equal(await fs.readFile(path.join(data,'config/rconpw'),'utf8'),'fixture-current');
     assert.deepEqual(await fs.readdir(path.join(data,'saves')),['Original.zip']);
     assert.deepEqual(JSON.parse(await fs.readFile(path.join(data,'config/server-settings.json'),'utf8')),settings);
     assert.equal(running,true);

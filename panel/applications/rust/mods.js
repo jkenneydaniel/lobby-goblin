@@ -1,3 +1,4 @@
+import {checkChanges,pluginChecks} from './plugin-checks.js';
 import {workflowJournal} from '../../core/workflow-journal.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -133,6 +134,12 @@ export function createModManager({root,state,assertStopped,command,fetcher=fetch
   await fs.unlink(path.join(storage,'plan-'+planId+'.json')).catch(()=>{});
   return (frameworks[reviewed.framework]?.name||'Vanilla')+' installed. Rust remains stopped. Worlds, settings and plugin data were preserved.';
  }
+ async function readiness(){
+  const installed=await verifyInstalled();
+  const checks=installed.framework==='none'?[]:pluginChecks(installed.framework,await store(installed.framework).list());
+  return {framework:installed.framework,checkedFiles:installed.files.length,plugins:checks.length,
+   issues:checks.filter(item=>item.warning||item.missing.length).map(({name,warning,missing})=>({name,warning,missing:missing.slice(0,8)}))};
+ }
  async function plugin(params){
   await available();await assertReady();const record=await installed(),definition=frameworks[record.framework];assert(definition,'Install Carbon or Oxide / uMod first.',409);
   const name=pluginName(params.name),location=definition.plugins+'/'+name;
@@ -140,6 +147,8 @@ export function createModManager({root,state,assertStopped,command,fetcher=fetch
   await assertStopped();
   const enabled=await bytes(location),disabled=await bytes(location+'.disabled');assert(!(enabled&&disabled),'Both enabled and disabled copies exist; resolve the duplicate first.',409);
   const existing=enabled??disabled;
+  const data=params.operation==='install'?Buffer.from(params.source):params.operation==='enable'?disabled:null;
+  if(data||enabled)checkChanges(record.framework,await store(record.framework).list(),[{name,data}]);
   if(existing){const history=path.join(storage,'plugin-history',crypto.randomUUID());await fs.mkdir(history,{recursive:true,mode:0o700});await write(name,existing,{base:history});}
   if(params.operation==='install'){await write(location,Buffer.from(params.source));if(disabled)await write(location+'.disabled',null);}
   if(params.operation==='disable'){assert(enabled,'Plugin is not enabled.',409);await write(location+'.disabled',enabled);await write(location,null);}
@@ -168,5 +177,5 @@ export function createModManager({root,state,assertStopped,command,fetcher=fetch
   }
   return extras;
  }
- return {status,plan,install,recover,plugin,configuration,store,assertReady,verifyInstalled,backupRoots,operationSource:journal.operationSource,inspectOperation:journal.inspect};
+ return {status,plan,install,recover,plugin,configuration,store,readiness,assertReady,verifyInstalled,backupRoots,operationSource:journal.operationSource,inspectOperation:journal.inspect};
 }

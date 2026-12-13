@@ -1,3 +1,4 @@
+import {attentionReader} from './attention.js';
 import {publicTransportMessage} from './operation-errors.js';
 import {retainOperationDiagnostic} from './operation-diagnostics.js';
 import {ApplicationReleases} from './application-releases.js';
@@ -13,6 +14,7 @@ import http from 'node:http';
 import {createReadStream} from 'node:fs';
 import {pipeline} from 'node:stream/promises';
 import {docker as dockerAPI} from './docker.js';
+import {createMetricsHistory} from './metrics-history.js';
 import {createHost} from './host.js';
 import {createBackups} from './backups.js';
 import {BackupRetention} from '../backup-retention.js';
@@ -24,6 +26,7 @@ import {JobsRepository,ConfigurationRepository} from './storage/state-repositori
 import {OperationFeed,jobOperationSource,readJobsSnapshot} from './operation-feed.js';
 import {validateConfiguration,validateController,validateUpdater,validateActionRequest,normalizeStatus,publicContract} from './game-contract.js';
 import {controllerAccess} from './routes.js';
+import {maintenanceWindows} from './maintenance-window.js';
 import {SoftwareWorkers} from './software-workers.js';
 
 // One controller/operation lock per installation. The module supplies game
@@ -69,8 +72,14 @@ export async function startController(module,{env=process.env,docker=dockerAPI,p
   let migrationPending=false,migrationLaunching=false,migrationError=null,migrationWorker=null;
   const game=validateController(module,await module.createController(ctx));
   const backups=await createBackups({root:backupDir,state,game,getJobs:()=>jobs,getSchedule:()=>schedule});
+  const history = await createMetricsHistory(state, {
+    getJobs: () => jobs,
+    sample: async () => ctx.backgroundAvailable ? normalizeStatus(module, await game.status()) : null,
+  });
   const applicationReleases=new ApplicationReleases();
+  const windows=maintenanceWindows({ctx,game,module});
   const updater=validateUpdater(env.FLEET_ID?noManagedUpdater((await readJSON(new URL('../package.json',import.meta.url))).version):module.createUpdater({config,env,docker,record:event=>audit.appendOnce({...event,scope:env.FLEET_INSTANCE?'/servers/'+env.FLEET_INSTANCE:'standalone'}),backup:label=>backups.create(label),canInstall:()=>!active&&!retentionConfiguring&&!operations.blocked,waitIdle:()=>game.waitIdle(),current:(await readJSON(new URL('../package.json',import.meta.url))).version}));
+  const attention=attentionReader({backups,getJobs:()=>jobs,getSchedule:()=>schedule,operations,updater,game});
   let initialized=false,started=false;
   const initialize=async()=>{if(!initialized){await game.init();await updater.init();initialized=true;}};
   const activate=async()=>{if(maintenance.held){assert(!active&&!operations.blocked,'Review interrupted operations before management activation.',409);assertManagementIdle(await operationFeed.snapshot());}await initialize();if(!started){await game.start();started=true;}};
@@ -104,7 +113,7 @@ export async function startController(module,{env=process.env,docker=dockerAPI,p
     assert(!updater.pendingRestore||action==='restore'&&params.name===updater.pendingRestore.backup,'Restore the recorded pre-update backup from Backups before running more server operations.',409);
     assert(!active&&!retentionConfiguring,'Another operation is in progress. Please wait.',409);
     const {job,duplicate}=await operations.reserve({action,actor,input:params,...options});
-    if(!duplicate)void operations.execute(job,{before:()=>game.beforeJob(job),run:async()=>{const result=await actions[action](params,job);if(action==='restore')await updater.restored(params.name);return result;},
+    if(!duplicate)void operations.execute(job,{before:()=>game.beforeJob(job),run:async()=>{const completed=await options.window?.before(job);const result=completed??await actions[action](params,job,options.window);if(action==='restore'&&!params.rollback)await updater.restored(params.name);return result;},
       after:async()=>{try{await game.afterJob(job,params);}finally{game.invalidate();}}});
     return job;
   }
@@ -118,6 +127,15 @@ export async function startController(module,{env=process.env,docker=dockerAPI,p
     if(req.method==='POST'&&!req.auditContext)return auditedResponse(audit,req,res,{actor:req.headers['x-panel-user']||'controller',scope:env.FLEET_INSTANCE?'/servers/'+env.FLEET_INSTANCE:'standalone',action:'server.'+url.pathname.slice(1).replaceAll('/','.')},buffered=>handle(req,buffered));
     if(req.method==='GET'&&url.pathname==='/operations')return json(res,200,await operationFeed.snapshot());
     if(req.method==='POST'&&url.pathname==='/operations/recovery')return json(res,200,await operationFeed.recover(await requestJSON(req),req.headers['x-panel-user']||'administrator'));
+    if(url.pathname==='/maintenance'){
+      if(req.method==='GET')return json(res,200,await windows.read());
+      const body=await requestJSON(req);
+      if(body?.operation!=='cancel'){
+        await updater.refresh();
+        assert(ctx.backgroundAvailable&&!await game.maintenancePending?.(),'Resolve any current operation or recovery before scheduling maintenance.',409);
+      }
+      return json(res,200,await windows.mutate(body,req.headers['x-panel-user']||'controller'));
+    }
     const migrationRequest=equalSecret(req.headers['x-lobby-goblin-migration'],token);
     if(req.method==='POST'&&url.pathname==='/jobs/recovery'){
       const body=await requestJSON(req),actor=req.headers['x-panel-user']||body.actor||'admin';
@@ -133,6 +151,7 @@ export async function startController(module,{env=process.env,docker=dockerAPI,p
     if(req.method!=='GET'&&migrationPending)assert(migrationRequest,'Automatic image migration is using this installation. Wait for it to complete.',409);
     if(req.method!=='GET'&&!['/jobs','/operations/recovery'].includes(url.pathname))assert(!operations.blocked,'Review interrupted operations before making more changes.',409);
     if(req.method==='GET'&&url.pathname==='/application-releases')return json(res,200,await applicationReleases.read(module.id,await game.softwarePolicy?.()||module.managed?.software));
+    if(req.method==='POST'&&url.pathname!=='/jobs'&&game.restorePending)assert(!await game.restorePending(),'Review the incomplete restore in Backups.',409);
     if(url.pathname.startsWith('/update-')){
       if(req.method==='GET'&&url.pathname==='/update-status'){const value=await updater.refresh();return json(res,200,req.headers['x-panel-update-kind']==='game'?{...value,jobs:(value.jobs||[]).filter(job=>job.kind==='game').map(({recovery,...job})=>({...job,...(recovery?{recovery:{action:recovery.action}}:{})}))}:value);}
       if(req.method==='POST'&&url.pathname==='/update-plan'){const input=await requestJSON(req);assert(req.headers['x-panel-update-kind']!=='game'||input.kind==='game','This account can change game images only.',403);return json(res,200,await updater.plan(input));}
@@ -140,10 +159,19 @@ export async function startController(module,{env=process.env,docker=dockerAPI,p
       throw new HttpError(404,'Not found.');
     }
     if(req.method!=='GET'){await updater.refresh();assert(!updater.busy,'An update is in progress. Wait for it to finish.',409);}
-    if(req.method==='GET'&&url.pathname==='/status')return json(res,200,{...normalizeStatus(module,await game.status()),managementBusy:updater.busy,imageMigration:migrationPending?{state:migrationError?'attention':'pending',message:migrationError||'Automatic game image migration is pending.'}:null});
+    if(url.pathname==='/metrics-history') {
+      if(req.method==='GET')return json(res,200,history.read(url.searchParams.get('range')));
+      return json(res,200,await history.configure(await requestJSON(req)));
+    }
+    if(req.method==='GET'&&url.pathname==='/status'){
+      const value=normalizeStatus(module,await game.status());
+      history.observe(value);
+      if(url.searchParams.get('attention')==='1')value.attention=await attention(value);
+      return json(res,200,{...value,managementBusy:updater.busy,imageMigration:migrationPending?{state:migrationError?'attention':'pending',message:migrationError||'Automatic game image migration is pending.'}:null});
+    }
     if(req.method==='GET'&&url.pathname==='/capabilities')return json(res,200,publicContract(module));
     if(req.method==='GET'&&url.pathname==='/diagnostics')return json(res,200,await module.diagnostics({docker,container:config.container,version:updater.current,recentStatus:game.recentStatus(),locations:[...game.locations,{id:'backups',title:'Backup storage',path:backupDir},{id:'state',title:'Controller storage',path:state}]}));
-    if(req.method==='GET'&&url.pathname==='/backups'){const items=await backups.list();return json(res,200,{backups:items,schedule,retention:retention.status(),health:await backups.health(items)});}
+    if(req.method==='GET'&&url.pathname==='/backups'){const items=await backups.list(),pending=await game.restorePending?.();return json(res,200,{...(pending?{restoreRecovery:{id:pending.id,name:pending.name,running:pending.running}}:{}),backups:items,schedule,retention:retention.status(),health:await backups.health(items)});}
     if(req.method==='GET'&&url.pathname==='/audit')return json(res,200,await audit.list({before:url.searchParams.has('before')?Number(url.searchParams.get('before')):undefined,search:url.searchParams.get('search')||''}));
     if(req.method==='GET'&&url.pathname==='/jobs')return json(res,200,await readJobsSnapshot(operations,operationFeed,url.searchParams));
     if(req.method==='GET'&&url.pathname==='/download'&&url.searchParams.get('kind')==='backup'){
@@ -177,6 +205,8 @@ export async function startController(module,{env=process.env,docker=dockerAPI,p
   server.requestTimeout=300000;
   // Timers are created only after successful initialization, and closed with the
   // listener so disposable hosts/tests cannot leak a scheduler.
+  server.once('close',()=>windows.close());
+  every(()=>void windows.tick().catch(error=>console.error('Maintenance check failed:',redact(error.message))),5000);
   server.once('close',()=>{for(const timer of timers)clearInterval(timer);});
   await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,hostname,resolve);});
   console.log(`Internal ${module.name} controller ready.`);
@@ -206,6 +236,7 @@ export async function startController(module,{env=process.env,docker=dockerAPI,p
     }
     catch(error){console.error('Scheduled backup failed:',redact(error.message));}
   },60000);
+  every(()=>void history.tick().catch(()=>console.error('Performance history sample unavailable.')),60000);
   let retentionPolling=false;
   every(async()=>{
     if(migrationPending||operations.blocked||retentionPolling||!retention.due||active||updater.busy||updater.pendingRestore||await game.maintenancePending?.())return;

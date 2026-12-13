@@ -8,9 +8,10 @@ This is an early alpha for trusted administrators. The repository is
 | Workload | Controls |
 | --- | --- |
 | Factorio | Worlds and saves, map previews, players, settings, backups and recovery, live mod library, guided setup, reviewed updates |
-| Rust | Status, lifecycle, players, logs, settings, Carbon / Oxide / uMod, live plugin library, complete backups and verification |
+| Rust | Status, lifecycle, players, logs, settings, Carbon / Oxide / uMod, plugin checks, verified backups and scheduled map or blueprint wipes |
+| [Minecraft Java preview](panel/applications/minecraft-java/README.md) | Vanilla 26.4, online play, persistent world, lifecycle, logs and bounded stopped snapshots. Requires a separate launcher image and administrator EULA acceptance. |
 | Status Page | Single-container HTTP application, typed settings, lifecycle, logs and bounded stopped-data backups/cloning |
-| [Laravel](panel/applications/laravel/README.md) | Fixed Laravel 13 starter with Apache, SQLite, scheduled jobs, a queue worker and stopped snapshots |
+| [Laravel](panel/applications/laravel/README.md) | Fixed Laravel 13 starter with role health checks, counter job retries, key rotation and reviewed snapshot upgrades |
 
 See the [support and capability matrix](docs/SUPPORT.md) for implemented packages,
 recorded acceptance, architecture limits and planned game/application support.
@@ -81,6 +82,9 @@ existing servers are not restarted merely to enable mods. See
 | --- | --- |
 | New installation and administrator onboarding | [Installation](docs/INSTALLATION.md) |
 | Standalone Factorio and platform requirements | [Setup](docs/SETUP.md) |
+| Fleet alerts and server performance history | [Attention](docs/FLEET.md#fleet-attention-and-refresh) and [performance](docs/SETUP.md#server-performance-history) |
+| Schedule, cancel and review maintenance | [Maintenance windows](docs/MAINTENANCE_WINDOWS.md) |
+| Test loads, restore and interrupted rollback | [Factorio recovery](docs/FACTORIO_RESTORE.md) |
 | Rust setup, mods and recovery | [Rust](docs/RUST.md) |
 | Browse, install and update mods or plugins | [Live mod library](docs/MOD_LIBRARY.md) |
 | Multiple servers and shared snapshots | [Host manager](docs/FLEET.md) |

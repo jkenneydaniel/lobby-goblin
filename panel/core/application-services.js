@@ -234,12 +234,23 @@ export class ApplicationServices {
         'Invalid service health response.',
         502,
       );
+      if (state.checks !== undefined)
+        assert(
+          state.checks &&
+            Object.keys(state.checks).length <= 16 &&
+            Object.entries(state.checks).every(
+              ([name, value]) => identifier(name) && typeof value === 'boolean',
+            ),
+          'Invalid service role checks.',
+          502,
+        );
       return {
         id: service.id,
         role: service.role,
         required: service.required,
         running: state.running,
         ready: state.ready,
+        ...(state.checks ? {checks: state.checks} : {}),
         error: state.error ? this.sanitize(String(state.error)) : null,
       };
     } catch (error) {

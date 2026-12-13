@@ -1,3 +1,4 @@
+import {assertUpgradeMods} from './upgrade-mods.js';
 import {writeUpdateRecord,updateOperationSource} from './update-operations.js';
 import {legacySlug,releasePrefixes,canonicalRepository} from '../../branding.js';
 import fs from 'node:fs/promises';
@@ -11,9 +12,9 @@ import {cleanupUpdateWorkers} from '../../core/container-cleanup.js';
 
 const busyStates=new Set(['preparing','running','recovering']);
 export class UpdateManager{
-  constructor({root='/updates',docker,backup,canInstall=()=>true,waitIdle=async()=>{},current,repository=process.env.RELEASE_REPOSITORY||'jkenneydaniel/lobby-goblin',channel=process.env.RELEASE_CHANNEL||'preview',names={game:process.env.FACTORIO_CONTAINER||'factorio-server',controller:process.env.CONTROLLER_CONTAINER||'factorio-panel-controller',panel:process.env.PANEL_CONTAINER||'factorio-panel'},fetcher=fetch,now=Date.now,record=async()=>{}}={}){
+  constructor({config,root='/updates',docker,backup,canInstall=()=>true,waitIdle=async()=>{},current,repository=process.env.RELEASE_REPOSITORY||'jkenneydaniel/lobby-goblin',channel=process.env.RELEASE_CHANNEL||'preview',names={game:process.env.FACTORIO_CONTAINER||'factorio-server',controller:process.env.CONTROLLER_CONTAINER||'factorio-panel-controller',panel:process.env.PANEL_CONTAINER||'factorio-panel'},fetcher=fetch,now=Date.now,record=async()=>{}}={}){
     repository=canonicalRepository(repository);
-    Object.assign(this,{root,docker,backup,canInstall,waitIdle,current,repository,channel,names,fetcher,now,record});
+    Object.assign(this,{data:config?.data,root,docker,backup,canInstall,waitIdle,current,repository,channel,names,fetcher,now,record});
     this.releases=new ReleaseChecks({current,repository,channel,fetcher,enabled:process.env.RELEASE_CHECKS!=='false'});this.jobs=[];this.reserved=false;
   }
   operationSource(){return updateOperationSource(this);}
@@ -107,9 +108,10 @@ export class UpdateManager{
     }else{
       game=gameUpdate(install.gameImage,input);target=game.target;
     }
+    const mods=game?.operation==='upgrade'?await assertUpgradeMods(this.data,target):null;
     const plan={id:crypto.randomUUID(),created:this.now(),kind:input.kind,target,assets,...game,root:install.root,project:install.project,images:install.images,gameImage:install.gameImage,names:this.names};
     await writeJSON(path.join(this.root,'plan-'+plan.id+'.json'),plan);
-    return {id:plan.id,kind:plan.kind,current:plan.kind==='panel'?this.current:install.gameImage,target,targetImage:game?.targetImage,operation:game?.operation,expires:new Date(plan.created+15*60000).toISOString(),impact:plan.kind==='panel'?'The panel and controller reconnect during installation. The game container is not restarted.':'Players disconnect while Factorio is replaced. Clients and mods must support the selected version. A failed replacement leaves the game stopped for explicit backup recovery.',backup:'A verified pre-update world/config/mod backup and an installation recovery copy will be kept.',notes:plan.kind==='game'?(game.operation==='image-change'?'The Factorio version stays the same. Saves, mods, settings, ports and startup options are preserved. ':'Clients must match the chosen game version. ')+ 'Mod upgrades and DLC changes are not included. The target image must be published and pass compatibility checks.':'Modified installation files block installation. Releases requiring unsupported state migrations are refused.'};
+    return {id:plan.id,kind:plan.kind,current:plan.kind==='panel'?this.current:install.gameImage,target,targetImage:game?.targetImage,operation:game?.operation,expires:new Date(plan.created+15*60000).toISOString(),impact:plan.kind==='panel'?'The panel and controller reconnect during installation. The game container is not restarted.':'Players disconnect while Factorio is replaced. Clients and mods must support the selected version. A failed replacement leaves the game stopped for explicit backup recovery.',backup:'A verified pre-update world/config/mod backup and an installation recovery copy will be kept.',notes:plan.kind==='game'?(mods?mods.checked+' enabled mods checked against target metadata. ':'')+(game.operation==='image-change'?'The Factorio version stays the same. Saves, mods, settings, ports and startup options are preserved. ':'Clients must match the chosen game version. ')+ 'Mod upgrades and DLC changes are not included. The target image must be published and pass compatibility checks.':'Modified installation files block installation. Releases requiring unsupported state migrations are refused.'};
   }
   async install(input,actor,{gameOnly=false}={}){
     assert(input.confirm===true&&/^[0-9a-f-]{36}$/.test(input.planId),'Review and confirm the update first.');
@@ -125,6 +127,7 @@ export class UpdateManager{
       assert(!this.pendingRestore,'Restore the pre-update game backup before installing another update.',409);
       assert(!this.pendingReview,'Inspect and acknowledge the interrupted update before installing another.',409);
       const current=await this.installation();assert(JSON.stringify(current.images)===JSON.stringify(plan.images)&&current.gameImage===plan.gameImage&&current.root===plan.root&&current.project===plan.project,'Installed containers changed. Review the update again.',409);
+      if(plan.operation==='upgrade')await assertUpgradeMods(this.data,plan.target);
       job={...plan,id:crypto.randomUUID(),actor,started:new Date(this.now()).toISOString(),state:'preparing',message:'Saving and verifying a pre-update backup…'};
       this.jobs.unshift(job);await writeUpdateRecord(path.join(this.root,job.id+'.json'),job);
       await this.waitIdle();job.backup=await this.backup('before-'+plan.kind+'-update');

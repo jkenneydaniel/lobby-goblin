@@ -19,22 +19,24 @@ export function validateMap(value){
   }
   return value;
 }
-export async function exportMap({data,state,env={},server,source,world=source,save=true,expectedVersion,saveNow,running,job,stageMessage=async()=>{},checkInputs=async()=>{}},{docker=dockerAPI,gameContainerRoute=containerRoute}={}){
+export async function exportMap({data,state,env={},server,source,trial,world=source,save=true,expectedVersion,saveNow,running,job,stageMessage=async()=>{},checkInputs=async()=>{}},{docker=dockerAPI,gameContainerRoute=containerRoute}={}){
   assert(source,'No world save is available.');
   if(save&&running){await stageMessage(job,'Saving the latest progress for the map…');await saveNow();}
   const helper=`factorio-panel-map-${job.id}`,workspace=await helperWorkspace({data,state,env,server,docker},job.id);
   let exists=false;
   const started=performance.now();
   try{
-    await workspace.copyInputs();
+    await workspace.copyInputs({mods:!trial});
+    if(trial)for(const file of trial)if(file.name.startsWith('mods/'))await workspace.write(file.name,file.read());
     const runtime = await runtimeHelper(workspace,{data,server});
-    const {bytes,stat:sourceStat}=await readScopedFile(data,'saves/'+source),version=saveVersion(world,source,sourceStat);
+    const {bytes,stat:sourceStat}=trial?{bytes:trial.find(e=>e.name==='saves/'+source).read()}:await readScopedFile(data,'saves/'+source);
+    const version=trial?null:saveVersion(world,source,sourceStat);
     assert(!expectedVersion||expectedVersion===version,'The saved file changed before map export. Waiting for the latest save.');
     await workspace.write('saves/source.zip',bytes);
     const command=await prepareOfflineMap(workspace,runtime,job.id),prepared=performance.now();
 
     await checkInputs();
-    await stageMessage(job,'Exporting the map from an isolated world copy…');
+    await stageMessage(job,trial?'Testing the archived world in an offline worker…':'Exporting the map from an isolated world copy…');
     // Favor the active game when CPU is contested; let exports use idle CPU.
     await docker('POST',gameContainerRoute(helper),{Image:server.Image||server.Config.Image,...command,Env:runtime.env,Labels:{'factorio-panel.job':job.id},HostConfig:{NetworkMode:'none',Mounts:runtime.mounts,Memory:1073741824,CpuShares:128}});exists=true;
     await docker('POST',`/containers/${helper}/start`);
@@ -46,8 +48,9 @@ export async function exportMap({data,state,env={},server,source,world=source,sa
     }
     const value=JSON.parse((await workspace.read('script-output/panel-map.json',mapExportByteLimit)).toString());for(const key of ['chunks','palette','entities','players','tags'])if(value[key]&&!Array.isArray(value[key])&&Object.keys(value[key]).length===0)value[key]=[];
     validateMap(value);const receipt=await workspace.json('script-output/panel-map.complete.json').catch(()=>null);validateMapCompletion(receipt,value,job.id);
+    if(trial)return 'Offline Factorio '+receipt.engine+' loaded '+world+' with the archived mods. No live files or map were replaced.';
     Object.assign(value,{world,sourceFile:source,sourceVersion:version,created:new Date().toISOString(),sourceModified:sourceStat.mtime.toISOString()});
-    await writeJSON(path.join(state,'map-export-metrics.json'),{version:1,jobId:job.id,engine:receipt.engine,chunks:value.chunks.length,entities:value.entities.length,prepareMs:Math.round(prepared-started),workerMs:Math.round(exported-prepared),decodeMs:Math.round(performance.now()-exported)});
+    await writeJSON(path.join(state,'map-export-metrics.json'),{version:1,created:value.created,jobId:job.id,engine:receipt.engine,chunks:value.chunks.length,entities:value.entities.length,prepareMs:Math.round(prepared-started),workerMs:Math.round(exported-prepared),decodeMs:Math.round(performance.now()-exported)});
     await workspace.write('publish-map.json',JSON.stringify(value));
     await checkInputs();
     await fs.rename(path.join(workspace.work,'publish-map.json'),path.join(state,'map.json'));

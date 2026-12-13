@@ -39,11 +39,13 @@ export const rustSoftware = {
       value.change.metadataOnlyRecovery === true;
     const allowed = (name) =>
       !working &&
+      (!interruptedWipe || ['recover-wipe', 'stop'].includes(name)) &&
       !hostBusy() &&
       !recoveryRequired() &&
       can('server.view') &&
       !!getStatus() &&
       canAction(name);
+    let interruptedWipe = null;
     function controls() {
       if (!root || !value) return;
 
@@ -72,6 +74,9 @@ export const rustSoftware = {
         value.change.kind === 'framework' &&
         value.change.phase === 'prepared';
       $('refresh').disabled = working;
+      $('wipe-form').querySelector('button').disabled =
+        !allowed('wipe') || pending();
+      $('wipe-rollback').disabled = !allowed('recover-wipe') || running;
       $('operations').hidden =
         !recoveryRequired() || getSession()?.role !== 'admin';
       $('operation-access').hidden =
@@ -186,6 +191,92 @@ export const rustSoftware = {
       }
       value = next;
       paint();
+      if (getSession()?.role !== 'admin') return;
+      const result = await ctx.request('/wipe-preview');
+      if (!ctx.isCurrent()) return;
+      interruptedWipe = result.recovery;
+      controls();
+      $('wipe').hidden = false;
+      $('wipe-rollback').hidden = !interruptedWipe;
+      $('wipe-form').hidden = !!interruptedWipe;
+      if (interruptedWipe) {
+        $('wipe').open = true;
+        $('wipe-note').textContent =
+          'Interrupted wipe of ' +
+          interruptedWipe.world +
+          '. Review Operations and stop Rust before restoring the retained files.';
+      }
+    }
+    async function schedule(ctx, form) {
+      const mode = form.elements.mode.value;
+      const begins = new Date(form.elements.time.value);
+      const startAt = begins.toISOString();
+      const windowMinutes = Number(form.elements.minutes.value);
+      const countdown = Number(form.elements.countdown.value);
+      const waitEmpty = form.elements.waitEmpty.checked;
+      const selected = await ctx.request(
+        '/wipe-preview?mode=' + encodeURIComponent(mode),
+      );
+      if (!ctx.isCurrent()) return;
+      if (!selected.review)
+        throw Error('Inspect the pending wipe in Software before continuing.');
+      if (!selected.running && (countdown || waitEmpty))
+        throw Error(
+          'Rust is stopped. Turn off the player warning and Wait until empty, or start Rust before scheduling.',
+        );
+      const description = [
+        selected.label + '.',
+        begins.toLocaleString() +
+          ' (' +
+          startAt +
+          '), ' +
+          windowMinutes +
+          ' minute start window.',
+        selected.running
+          ? 'Rust will save, stop and restart. ' +
+            (waitEmpty
+              ? 'Wait for all players to leave.'
+              : 'Players may be disconnected.') +
+            (countdown
+              ? ' Warn players ' + countdown + ' seconds ahead.'
+              : ' No player warning.')
+          : 'Rust will remain stopped.',
+        'Verify a complete backup, then move the reviewed map files' +
+          (mode === 'map-blueprints' ? ' and blueprint databases' : '') +
+          ' out of the identity. Any recovery after completion is manual.',
+        selected.selected.slice(0, 6).join(', ') +
+          (selected.selected.length > 6
+            ? ' and ' + (selected.selected.length - 6) + ' more matching files.'
+            : '.'),
+      ].join(' ');
+      if (
+        !(await ctx.confirm(
+          'Schedule this wipe?',
+          description,
+          'Schedule wipe',
+        )) ||
+        !ctx.isCurrent()
+      )
+        return;
+      await ctx.request('/maintenance', {
+        method: 'POST',
+        body: {
+          operation: 'schedule',
+          action: 'wipe',
+          params: {mode, review: selected.review},
+          startAt,
+          windowMinutes,
+          waitEmpty,
+          backup: false,
+          countdown,
+          confirm: true,
+        },
+      });
+      if (ctx.isCurrent())
+        $('wipe-note').textContent =
+          'Wipe scheduled for ' +
+          begins.toLocaleString() +
+          '. Review or cancel it in Overview.';
     }
     async function perform(work) {
       if (working || hostBusy()) return;
@@ -227,6 +318,38 @@ export const rustSoftware = {
         if (!ctx.isCurrent()) return;
         ctx.render(template);
         root = ctx.root;
+        interruptedWipe = null;
+        if (getSession()?.role === 'admin') {
+          const form = $('wipe-form');
+          form.elements.waitEmpty.checked = !!getStatus()?.running;
+          ctx.on(form, 'submit', (event) => {
+            event.preventDefault();
+            if (allowed('wipe') && !pending())
+              return perform(() => schedule(ctx, form));
+          });
+          ctx.on($('wipe-rollback'), 'click', () =>
+            perform(async () => {
+              const current = interruptedWipe;
+              if (
+                !current ||
+                !(await ctx.confirm(
+                  'Recover interrupted wipe?',
+                  'Move retained files for ' +
+                    current.world +
+                    ' back to the stopped identity. Rust will remain stopped. Verified backup: ' +
+                    current.backup,
+                  'Restore files',
+                )) ||
+                !ctx.isCurrent()
+              )
+                return;
+              await run('recover-wipe', {id: current.id, confirm: true});
+              if (ctx.isCurrent() && !interruptedWipe)
+                $('wipe-note').textContent =
+                  'Files restored. Rust remains stopped.';
+            }),
+          );
+        }
         ctx.on($('refresh'), 'click', () => perform(() => load(ctx)));
         ctx.on($('start'), 'click', () => perform(() => run('start')));
         ctx.on($('stop'), 'click', () =>

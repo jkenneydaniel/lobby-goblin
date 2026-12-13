@@ -50,7 +50,7 @@ RUN ln -s /data instance && chown -R 1000:0 storage bootstrap/cache
 USER 1000:0
 RUN apache2 -t -f /app/apache.conf
 LABEL org.opencontainers.image.source="https://github.com/jkenneydaniel/lobby-goblin"
-LABEL org.opencontainers.image.title="Lobby Goblin Laravel" io.lobby-goblin.compatibility="13.46.0" io.lobby-goblin.application="laravel" io.lobby-goblin.image-revision="1"
+LABEL org.opencontainers.image.title="Lobby Goblin Laravel" io.lobby-goblin.compatibility="13.46.0" io.lobby-goblin.application="laravel" io.lobby-goblin.image-revision="2"
 EXPOSE 8080/tcp
 HEALTHCHECK --interval=3s --timeout=2s --start-period=10s CMD ["php", "health.php"]
 STOPSIGNAL SIGTERM

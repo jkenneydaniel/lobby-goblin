@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "id": "minecraft-java",
+  "name": "Minecraft Java (preview)",
+  "revision": 1,
+  "kind": "game",
+  "primary": "server",
+  "services": [
+    {
+      "id": "server",
+      "role": "game",
+      "profile": "managed-container-v1",
+      "required": true,
+      "dependsOn": [],
+      "configuration": {
+        "version": 1,
+        "imagePolicy": {
+          "version": 1,
+          "defaultImage": "ghcr.io/jkenneydaniel/minecraft-java:26.4-lg.1",
+          "referencePattern": "^ghcr\\.io/jkenneydaniel/minecraft-java:26\\.4-lg\\.(?<revision>1)$",
+          "architecture": "amd64",
+          "labels": {
+            "io.lobby-goblin.compatibility": "26.4",
+            "io.lobby-goblin.application": "minecraft-java"
+          },
+          "captureLabels": {
+            "io.lobby-goblin.image-revision": "revision"
+          }
+        },
+        "catalog": {
+          "version": "26.4",
+          "cpu": 2,
+          "memoryGiB": 4,
+          "creation": {
+            "minMemoryGiB": 3,
+            "maxMemoryGiB": 16,
+            "defaultPlayers": 8,
+            "maxPlayers": 20,
+            "seed": false,
+            "fields": [],
+            "help": "Vanilla survival, online authentication, no mods. Use a trusted network. Join with Java Edition 26.4. Stop the server for backups. Snapshot and backup limit is 64 MiB.",
+            "terms": {
+              "id": "minecraft-java@26.4",
+              "label": "Minecraft EULA",
+              "url": "https://www.minecraft.net/en-us/eula",
+              "notice": "I authorize this host to download the official Java Edition 26.4 server from Mojang on first start."
+            }
+          },
+          "snapshotHelp": "Stop the server to copy the world and player data. A clone uses the same Java Edition release."
+        },
+        "storage": {
+          "dataTarget": "/data",
+          "backupDirectory": "archives",
+          "privateInstance": {"requiredFiles": ["world/level.dat"]}
+        },
+        "ports": [
+          {"key": "gamePort", "containerPort": 25565, "protocol": "tcp", "offset": 0}
+        ],
+        "helpers": {"archiveReadPaths": [], "execCommands": []},
+        "environment": {
+          "server": {
+            "ACCEPTED_TERMS": [{"field": "acceptedTerms"}],
+            "MAX_PLAYERS": [{"field": "maxPlayers"}]
+          },
+          "controller": {
+            "MINECRAFT_JAVA_CONTAINER": [{"field": "container"}],
+            "GAME_ADDRESS": [{"field": "address"}, {"literal": ":"}, {"field": "gamePort"}]
+          }
+        },
+        "snapshots": {"includesPlayerData": true},
+        "secrets": []
+      },
+      "software": {"version": 1, "mode": "image"}
+    }
+  ]
+}

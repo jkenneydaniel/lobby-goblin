@@ -1,3 +1,4 @@
+import {assertUpgradeMods} from './upgrade-mods.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -10,6 +11,7 @@ import {
   inside,
 } from '../../common.js';
 import {zipEntries} from '../../core/archive.js';
+import {compareVersions} from '../../public/shared/versions.js';
 import {validateBackup} from './backup.js';
 import {readScopedJSON} from '../../core/helper-workspace.js';
 import {headlessChecksums, headlessVersion} from './headless-releases.js';
@@ -157,7 +159,20 @@ export class RuntimeUpdates {
       409,
     );
   }
-  async update({version, confirm}, job) {
+  maintenanceTarget(previous, wanted) {
+    assert(previous && compareVersions(wanted.softwareVersion,previous.softwareVersion)>0,
+      'Select a newer Factorio runtime version. Use Updates for other changes.',409);
+    const review=crypto.createHash('sha256')
+      .update(JSON.stringify([releaseKey(previous),releaseKey(wanted)])).digest('hex');
+    return {label:'Upgrade Factorio '+previous.softwareVersion+' to '+wanted.softwareVersion,
+      params:{version:wanted.softwareVersion,review,confirm:true}};
+  }
+  async reviewMaintenance({version}={}) {
+    await this.guard('software-update');
+    const previous=await installedRuntime(this.data,await this.info());
+    return this.maintenanceTarget(previous,runtimeReceipt(await this.select(version)));
+  }
+  async update({version, confirm, review}, job, window) {
     assert(
       confirm === true,
       'Confirm stopping the server and changing its Factorio version.',
@@ -170,6 +185,7 @@ export class RuntimeUpdates {
       'Software updates require the opt-in Factorio runtime image.',
       409,
     );
+    await assertUpgradeMods(this.data,version);
     const wanted = runtimeReceipt(await this.select(version));
     assert(
       wanted.softwareVersion === version &&
@@ -177,6 +193,11 @@ export class RuntimeUpdates {
       'The selected release is already installed or changed after review.',
       409,
     );
+    if(window) {
+      assert(review===this.maintenanceTarget(previous,wanted).params.review,
+        'The installed release or selected checksum changed after review.',409);
+      await window.guard();
+    }
     const record = {
       version: 1,
       operation: job.id,
@@ -205,6 +226,7 @@ export class RuntimeUpdates {
         'software-installing',
         {version, backup: record.backup},
       );
+      await assertUpgradeMods(this.data,version);
       // Persist installation intent before a request can reach the entrypoint.
       record.phase = 'installing';
       await writeJSON(this.file, record);

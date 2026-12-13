@@ -86,3 +86,42 @@ test('a non-game definition uses real shared HTTP, typed revision checks and nam
   assert.equal((await job('stop',{confirm:true})).state,'succeeded');assert.equal((await request('/status')).running,false);assert.equal((await fs.readFile(path.join(fixture.config.data,'payload.txt'),'utf8')),'Disposable application storage sentinel.');
   await writeJSON(path.join(fixture.config.state,'application-definition.json'),{id:definition.id,revision:2});await assert.rejects(()=>fixture.module.validateInstallation(fixture.config),/migration/);
 });
+
+test('the controller schedules a stopped, verified backup and one dependency-ordered service restart',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'lobby-service-maintenance-'));
+  const fixture=await serviceApp(root);
+  for(const service of Object.values(fixture.states))Object.assign(service,{running:true,ready:true});
+  const token=path.join(root,'token');
+  await fs.writeFile(token,'test-maintenance-controller');
+  t.mock.timers.enable({apis:['setInterval','Date'],now:Date.now()});
+  const controller=await startController(fixture.module,{
+    env:{CONTROLLER_TOKEN_FILE:token},hostname:'127.0.0.1',port:0,docker:()=>assert.fail('Unexpected Docker access')
+  });
+  t.after(async()=>{
+    await new Promise(resolve=>{controller.closeAllConnections();controller.close(resolve);});
+    await fs.rm(root,{recursive:true,force:true});
+  });
+  async function request(route,body){
+    const result=await fetch('http://127.0.0.1:'+controller.address().port+route,{
+      headers:{authorization:'Bearer test-maintenance-controller','x-panel-user':'Owner','content-type':'application/json'},
+      method:body?'POST':'GET',body:JSON.stringify(body)
+    });
+    assert.equal(result.status,200,await result.clone().text());
+    return result.json();
+  }
+  const scheduled=await request('/maintenance',{operation:'schedule',action:'restart',startAt:new Date(Date.now()+4000).toISOString(),
+    windowMinutes:15,backup:true,waitEmpty:false,countdown:0,confirm:true});
+  t.mock.timers.tick(5000);
+  let finished;
+  for(let i=0;i<100;i++){
+    const {jobs,active}=await request('/jobs');
+    finished=jobs.find(job=>job.requestId==='window_'+scheduled.id);
+    if(finished&&!active)break;
+    await new Promise(resolve=>setTimeout(resolve,20));
+  }
+  assert.equal(finished?.state,'succeeded',finished?.message);
+  assert.deepEqual(fixture.events,['stop:scheduler','stop:queue','stop:web','start:web','start:queue','start:scheduler']);
+  const {backups}=await request('/backups');
+  assert.equal(backups.length,1);
+  assert.equal(backups[0].validation.ok,true);
+});

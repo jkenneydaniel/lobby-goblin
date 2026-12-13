@@ -25,7 +25,7 @@ import {factorio} from '../applications/factorio/index.js';
 import {readJSON, writeJSON} from '../common.js';
 
 async function fixture(t) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'factorio-runtime-'));
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'factorio-runtime-')));
   t.after(() => fs.rm(root, {recursive: true, force: true}));
   const data = path.join(root, 'data'),
     state = path.join(root, 'state');
@@ -418,4 +418,72 @@ test('paired data recovery resumes after a directory move was interrupted and re
     await fs.readFile(path.join(f.data, 'saves/world.zip')),
     world,
   );
+});
+
+test('installed ZIP metadata and dependencies block incompatible software before stopping the game', async t=>{
+  const f=await updater(t);
+  const zip=details=>makeZip([{name:'example_1.0.0/info.json',data:Buffer.from(JSON.stringify({name:'example',version:'1.0.0',...details}))}]);
+  const file=path.join(f.data,'mods/example_1.0.0.zip');
+  const change=()=>f.instance.update({version:'2.0.78',confirm:true},{id:crypto.randomUUID()});
+  await fs.writeFile(file,zip({factorio_version:'2.1'}));
+  await assert.rejects(change(),/do not declare Factorio 2.0/);
+  await fs.writeFile(file,zip({factorio_version:'2.0',dependencies:['base >= 2.0.80']}));
+  await assert.rejects(change(),/dependencies conflict/);
+  await fs.writeFile(file,zip({factorio_version:'2.0',dependencies:['! base >= 2.0.78']}));
+  await assert.rejects(change(),/dependencies conflict/);
+  assert.deepEqual(f.events,[]);
+  assert.equal(f.server.State.Running,true);
+  assert.equal(await f.instance.pending(),null);
+  await writeJSON(path.join(f.data,'mods/mod-list.json'),{mods:[{name:'example',enabled:false}]});
+  await change();
+  assert.ok(f.events.includes('stop'));
+});
+
+test('backup comparisons show only changed saves and mod files without exposing credentials or configuration',async t=>{
+  const {createBackupComparison}=await import('../applications/factorio/compare-backups.js');
+  const {data}=await fixture(t);
+  const compare=createBackupComparison(data);
+  const archive=async (name,activeSave,files)=>fs.writeFile(path.join(data,name),makeZip(Object.entries({
+    'panel-manifest.json':JSON.stringify({activeSave}),
+    'config/rconpw':name+'-private',
+    'config/server-settings.json':'private',
+    'mods/mod-list.json':'unchanged',
+    ...files,
+  }).map(([name,value])=>({name,data:Buffer.from(value)}))));
+  await archive('a.zip','world.zip',{'saves/world.zip':'first','mods/old.zip':'before'});
+  await archive('b.zip','second.zip',{'saves/world.zip':'second','saves/second.zip':'new'});
+  assert.deepEqual(await compare('a.zip','b.zip'),{
+    previous:'world.zip',current:'second.zip',total:3,rows:[
+      {file:'mods/old.zip',change:'Removed'},
+      {file:'saves/second.zip',change:'Added'},
+      {file:'saves/world.zip',change:'Changed'},
+    ],
+  });
+  await assert.rejects(compare('a.zip','a.zip'),/different/);
+  await assert.rejects(compare('../a.zip','b.zip'),/Choose/);
+  await assert.rejects(compare('absent.zip','b.zip'),/Cannot compare/);
+  await assert.rejects(compare('a.zip','runtime/installed.json'),/Choose/);
+  await fs.symlink(path.join(data,'b.zip'),path.join(data,'sym.zip'));
+  await assert.rejects(compare('a.zip','sym.zip'),/Cannot compare/);
+  assert.equal((await compare('b.zip','a.zip')).total,3);
+});
+
+test('scheduled runtime upgrade binds both release checksums and rechecks the window before stopping', async t=>{
+  const f=await updater(t);
+  const {params}=await f.instance.reviewMaintenance({version:'2.0.78'});
+  let eligible=false;
+  const window={guard:async()=>{assert.ok(eligible,'Window closed');}};
+  const job={id:crypto.randomUUID()};
+  await assert.rejects(f.instance.update(params,job,window),/Window closed/);
+  eligible=true;
+  const sha=f.wanted.sha256;
+  f.wanted.sha256='c'.repeat(64);
+  await assert.rejects(f.instance.update(params,job,window),/checksum changed/);
+  f.wanted.sha256=sha;
+  await writeJSON(path.join(f.data,'runtime/installed.json'),{...f.receipt,sha256:'d'.repeat(64)});
+  await assert.rejects(f.instance.update(params,job,window),/checksum changed/);
+  assert.deepEqual(f.events,[]);
+  await writeJSON(path.join(f.data,'runtime/installed.json'),f.receipt);
+  await f.instance.update(params,job,window);
+  assert.equal(f.events.filter(event=>event==='stop').length,1);
 });

@@ -237,8 +237,9 @@ export async function helperWorkspace(
       await fs.writeFile(temporary, bytes, {flag: 'wx', mode: 0o600});
       await fs.rename(temporary, file);
     },
-    async copyInputs() {
+    async copyInputs({mods=true}={}) {
       for (const dir of ['saves', 'config', 'mods']) await directory(dir);
+      if(!mods)return;
       let total = 0;
       const files = [];
       let entries = 0;

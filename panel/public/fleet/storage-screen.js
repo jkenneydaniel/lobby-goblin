@@ -1,5 +1,6 @@
 import {slicePage, listPageControls} from '../shared/list-pages.js';
 import {escapeHTML as esc, formatBytes, formatDate} from '../shared/view.js';
+import {termsField} from './creation.js';
 import {serverKey} from './host-paths.js';
 
 const freshReview = (item) =>
@@ -75,7 +76,7 @@ export function createStorageScreen({model, notice}) {
               .join('')}</dl>`
           : ''
       }
-      ${fresh && action === 'recover' ? (review.recovery.ready ? `<p>Copy worlds, player data, settings, backups and installed software into a new server on ${esc(item.hostName)}. The new game stays stopped. Allow enough free space for another copy.</p><form data-recover-storage="${esc(key)}"><label>New server name<input name="newName" value="${esc(draft.newName ?? item.name.slice(0, 70) + ' recovered')}" maxlength="80" required></label><label>Type “${esc(item.name)}” to confirm the source<input name="name" value="${esc(draft.recoverName || '')}" autocomplete="off" required></label><label class="check"><input name="confirm" type="checkbox" required ${draft.recoverConfirm ? 'checked' : ''}>I want an independent copy, including any installed mods or plugins.</label><button class="primary" ${busy(item) ? 'disabled' : ''}>Recover stopped server</button></form>` : `<p>Recovery needs review: ${esc(review.recovery.reason)}</p>`) : ''}
+      ${fresh && action === 'recover' ? (review.recovery.ready ? `<p>Copy worlds, player data, settings, backups and installed software into a new server on ${esc(item.hostName)}. The new game stays stopped. Allow enough free space for another copy.</p><form data-recover-storage="${esc(key)}"><label>New server name<input name="newName" value="${esc(draft.newName ?? item.name.slice(0, 70) + ' recovered')}" maxlength="80" required></label><label>Type “${esc(item.name)}” to confirm the source<input name="name" value="${esc(draft.recoverName || '')}" autocomplete="off" required></label><label class="check"><input name="confirm" type="checkbox" required ${draft.recoverConfirm ? 'checked' : ''}>I want an independent copy, including any installed mods or plugins.</label>${termsField(review.terms)}<button class="primary" ${busy(item) ? 'disabled' : ''}>Recover stopped server</button></form>` : `<p>Recovery needs review: ${esc(review.recovery.reason)}</p>`) : ''}
       ${fresh && action === 'remove' ? `<p>This permanently deletes ${esc(item.name)}’s original worlds, player progress, settings, software and local backups. Shared snapshots and independent copies are kept.</p><form data-delete-storage="${esc(key)}"><label>Type “${esc(item.name)}” to confirm deletion<input name="name" value="${esc(draft.deleteName || '')}" autocomplete="off" required></label><label class="check"><input name="confirm" type="checkbox" required ${draft.deleteConfirm ? 'checked' : ''}>Permanently delete this retained data.</label><button class="danger" ${busy(item) ? 'disabled' : ''}>Permanently delete data</button></form>` : ''}</section>`;
   }
   function card(item) {
@@ -281,7 +282,12 @@ export function createStorageScreen({model, notice}) {
           confirm: form.elements.confirm.checked,
           reviewToken: item.storageReview.token,
           ...(form.dataset.recoverStorage
-            ? {newName: form.elements.newName.value}
+            ? {
+                newName: form.elements.newName.value,
+                ...(form.elements.acceptedTerms?.checked
+                  ? {acceptedTerms: form.elements.acceptedTerms.value}
+                  : {}),
+              }
             : {}),
         },
       );

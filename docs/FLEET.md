@@ -82,12 +82,36 @@ have no sampled-resource choices or readouts.
 
 Administrators and viewers can select **View servers → Table** for a compact
 inventory with the same filtering, ordering, counts, addresses and scoped actions
-as **Cards**. Cards is the default. The table labels CPU and memory as configured
+as **Cards**. Table is the default. The table labels CPU and memory as configured
 limits and scrolls horizontally within its own keyboard-focusable region on narrow
 screens. The view choice survives refreshes and navigation for the current session;
-Clear filters keeps both view and sort, and signing out restores Cards. Assigned
+Clear filters keeps both view and sort, and signing out restores Table. Assigned
 accounts retain their minimal cards without a view selector, host details or
 resource columns. Switching views makes no requests and saves no preference.
+
+### Fleet attention and refresh
+
+When something needs attention, administrators can expand the summary beside the
+Servers filters. It covers all loaded hosts, including rows outside the current
+page or search. Follow a link to inspect the affected server, host, backup,
+software update or interrupted operation. An unreachable host replaces its old
+server issues with one connection warning. A failed status request and an
+unreadable backup library are reported as unavailable. Older controllers may
+lack some checks. The summary shows observed issues only and never starts a
+repair, restore or update. Viewers and assigned users do not request this detail.
+
+The panel normally checks the host list, inventory and jobs every five seconds.
+Active or tracked work shortens this to 2.5 seconds. Idle hidden tabs use
+30 seconds and refresh when shown. Status requests share four slots. Visible
+rows on the current page have priority at five seconds, other rows at 30 seconds
+and confirmed stopped servers at one minute. Slow requests and browser timers
+can extend these intervals. Administrator checks travel on status requests,
+normally once per minute per server. The snapshot library and Create server
+dialog refresh manifests on opening. Routine inventory polls reuse the latest
+list outside those views unless a host reconnects or has a tracked job.
+See [fleet request measurements](PERFORMANCE.md#fleet-request-counts).
+
+### Provisioning
 
 Choose Create server, host, game, name, CPU, memory, player limit and an optional seed.
 Rust also offers map size. Submit once to start provisioning. The host checks
@@ -199,6 +223,13 @@ Cloning verifies the manifest and every file, checks game/image compatibility,
 and copies content into a new server volume. Rust clones preserve the source
 map seed/size so the matching save loads. New name, configuration and generated
 credentials belong only to the clone. Source and clone then evolve independently.
+Choose **Keep the copy stopped for testing** in the creation dialog to inspect
+a snapshot clone before it runs. The controller starts and checks that the
+application is stopped with automatic startup disabled. The clone still uses
+host capacity and reserves ports. Review its settings and start it manually
+when ready. Once started it can communicate normally on its own ports.
+On hosts that reject the new startup option, update the host before retrying.
+
 No writable world is mounted by two game servers. A snapshot remains available
 when its originating server is removed.
 

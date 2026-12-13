@@ -125,3 +125,13 @@ test('an unchanged snapshot still updates the different-world warning after the 
  await page.getByLabel('Pin label',{exact:true}).fill('Review old world');await page.locator('#pin-form').getByRole('button',{name:'Add shared pin',exact:true}).click();
  await expect(page.getByText('This snapshot belongs to a different world.',{exact:false})).toBeVisible();expect(fixture.full).toBe(1);
 });
+
+test('Map shows the stage costs of the published snapshot',async({page})=>{
+ await page.route(/\/api\/map(?:\?.*)?$/,async route=>{
+  const response=await route.fetch();
+  await route.fulfill({json:{...await response.json(),timings:{prepareMs:250,workerMs:12000,decodeMs:100}}});
+ });
+ await open(page);
+ await page.getByText('Snapshot processing · 12.3 s').click();
+ await expect(page.getByText(/Preparation 250 ms · Isolated worker 12.0 s · Validation 100 ms/)).toBeVisible();
+});

@@ -1,18 +1,31 @@
-import {defineConfig} from '@playwright/test';
+import {defineConfig, test} from '@playwright/test';
 
 export const scope = '/hosts/' + 'a'.repeat(32) + '/servers/' + 'b'.repeat(32);
-// Keep fixed listeners below the default Linux ephemeral range used by the
-// fixtures' port-0 controllers, so allocation cannot claim another listener.
-export const origins = {
-  factorio: 'http://127.0.0.1:31731',
-  rust: 'http://127.0.0.1:31732',
-  fleet: 'http://127.0.0.1:31733',
-  arena: 'http://127.0.0.1:31736',
-  application: 'http://127.0.0.1:31737',
-  modLibrary: 'http://127.0.0.1:31738',
-  recoveryDesktop: 'http://127.0.0.1:31734',
-  recoveryMobile: 'http://127.0.0.1:31735',
+// These loopback listeners stay below Linux's default ephemeral port range.
+// Each project has its own processes, accounts, drafts and operation history.
+const projects = {desktop: 31730, mobile: 31740};
+const fixtures = {
+  factorio: ['ui-preview.js', 'UI_PREVIEW_PORT', 1, scope + '/', {
+    UI_SERVER_SCOPE: scope, UI_CREATE_TEST: '1', UI_ONBOARDING_TEST: '1',
+  }],
+  rust: ['rust-ui-preview.js', 'RUST_UI_PORT', 2],
+  fleet: ['fleet-ui-preview.js', 'UI_PREVIEW_PORT', 3],
+  recovery: ['rust-ui-preview.js', 'RUST_UI_PORT', 4, '/', {UI_RECOVERY_TEST: '1'}],
+  arena: ['arena-ui-preview.js', 'ARENA_UI_PORT', 6],
+  application: ['service-app-ui-preview.js', 'APPLICATION_UI_PORT', 7],
+  modLibrary: ['mod-library-preview.mjs', 'MOD_LIBRARY_UI_PORT', 8, '/servers/' + 'a'.repeat(32) + '/'],
 };
+const loopback = port => 'http://127.0.0.1:' + port;
+
+// Resolve at test time. A worker index can be reused for a different project.
+export const origins = {};
+for (const [name, [,, offset]] of Object.entries(fixtures)) {
+  Object.defineProperty(origins, name, {
+    enumerable: true,
+    get: () => loopback(projects[test.info().project.name] + offset),
+  });
+}
+
 const quote = (value) => "'" + value.replaceAll("'", "'\\''") + "'";
 const server = (file, url, env) => ({
   command: quote(process.execPath) + ' ../' + file,
@@ -30,7 +43,7 @@ export default defineConfig({
   testDir: '.',
   testMatch: '*.spec.js',
   fullyParallel: false,
-  workers: 1,
+  workers: 2,
   forbidOnly: !!process.env.CI,
   retries: 0,
   timeout: 30_000,
@@ -49,9 +62,10 @@ export default defineConfig({
     serviceWorkers: 'block',
   },
   projects: [
-    {name: 'desktop', use: {viewport: {width: 1440, height: 1000}}},
+    {name: 'desktop', workers: 1, use: {viewport: {width: 1440, height: 1000}}},
     {
       name: 'mobile',
+      workers: 1,
       use: {
         viewport: {width: 390, height: 844},
         isMobile: true,
@@ -59,25 +73,10 @@ export default defineConfig({
       },
     },
   ],
-  webServer: [
-    server('mod-library-preview.mjs', origins.modLibrary + '/servers/' + 'a'.repeat(32) + '/', {MOD_LIBRARY_UI_PORT:'31738'}),
-    server('service-app-ui-preview.js',origins.application,{APPLICATION_UI_PORT:'31737'}),
-    server('arena-ui-preview.js',origins.arena,{ARENA_UI_PORT:'31736'}),
-    server('ui-preview.js', origins.factorio + scope + '/', {
-      UI_PREVIEW_PORT: '31731',
-      UI_SERVER_SCOPE: scope,
-      UI_CREATE_TEST: '1',
-      UI_ONBOARDING_TEST: '1',
+  webServer: Object.values(projects).flatMap(base =>
+    Object.values(fixtures).map(([file, key, offset, path = '/', env]) => {
+      const port = base + offset;
+      return server(file, loopback(port) + path, {...env, [key]: String(port)});
     }),
-    server('rust-ui-preview.js', origins.rust, {RUST_UI_PORT: '31732'}),
-    server('fleet-ui-preview.js', origins.fleet, {UI_PREVIEW_PORT: '31733'}),
-    server('rust-ui-preview.js', origins.recoveryDesktop, {
-      RUST_UI_PORT: '31734',
-      UI_RECOVERY_TEST: '1',
-    }),
-    server('rust-ui-preview.js', origins.recoveryMobile, {
-      RUST_UI_PORT: '31735',
-      UI_RECOVERY_TEST: '1',
-    }),
-  ],
+  ),
 });

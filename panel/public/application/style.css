@@ -418,3 +418,130 @@ textarea {
     font-size: 0.78rem;
   }
 }
+.overview-history .history-ranges {
+  display: inline-flex;
+  margin-inline-start: auto;
+  gap: 0.2rem;
+}
+.application-main .history-ranges button {
+  margin: 0;
+  padding: 0.42rem 0.7rem;
+  min-width: 2.7rem;
+  background: transparent;
+  border-color: transparent;
+  color: var(--product-muted);
+}
+.application-main .history-ranges button[aria-pressed='true'] {
+  border-color: var(--product-line);
+  background: #2c3931;
+  color: var(--product-accent);
+}
+.overview-history [data-window] {
+  display: block;
+  margin-top: 0.4rem;
+}
+.overview-history path {
+  stroke-linecap: round;
+}
+.overview-history path:is(.failure, .restart) {
+  stroke-dasharray: 3 3;
+  stroke-width: 1.5;
+}
+.overview-history path.failure {
+  stroke: var(--product-error);
+}
+.overview-history path.restart {
+  stroke: var(--product-accent);
+}
+.history-tools,
+.history-tools form {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  align-items: start;
+}
+.history-tools form {
+  align-items: end;
+}
+.history-tools details {
+  margin: 1rem 0 0;
+}
+.history-tools summary {
+  cursor: pointer;
+  color: var(--product-muted);
+  font-size: 0.9rem;
+}
+.history-tools ul {
+  max-height: 10rem;
+  overflow: auto;
+}
+.history-tools [data-readings] .table-wrap {
+  max-height: 15rem;
+  margin-top: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.history-tools [data-readings] th {
+  position: sticky;
+  top: 0;
+  background: var(--product-bg);
+}
+.history-tools summary .failure,
+.history-tools .failure::marker {
+  color: var(--product-error);
+}
+.history-tools summary .restart,
+.history-tools .restart::marker {
+  color: var(--product-accent);
+}
+.history-tools details[open] {
+  width: 100%;
+}
+.history-tools label {
+  display: grid;
+  gap: 0.25rem;
+}
+.application-main .history-tools form :is(button, select) {
+  margin: 0;
+}
+@media (max-width: 600px) {
+  .overview-history .history-ranges {
+    margin-inline-start: 0;
+  }
+}
+
+.maintenance-window summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+.maintenance-window fieldset {
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.maintenance-window :is(legend, .window-fields) {
+  margin-bottom: 0.75rem;
+}
+.maintenance-window :is(li, p, legend) {
+  color: var(--product-muted);
+  overflow-wrap: anywhere;
+}
+.maintenance-window button {
+  justify-self: start;
+}
+.maintenance-window .window-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 1rem;
+}
+.maintenance-window :is(input[type='datetime-local'], select) {
+  min-width: 0;
+  width: 100%;
+}
+.maintenance-window details {
+  margin-top: 1rem;
+}
+.maintenance-window .warning {
+  color: var(--product-error);
+}

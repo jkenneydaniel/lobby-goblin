@@ -20,6 +20,7 @@ const env={RUST_INSTANCE_ID:instance,RUST_CONTAINER:'lobby-goblin-rust-'+instanc
 const identity=path.join(env.RUST_DATA,'lobby-goblin-rust');await fs.mkdir(path.join(identity,'cfg'),{recursive:true});await fs.mkdir(env.AUTH_DIR);
 for(const directory of [env.RUST_DATA,env.RUST_STATE_DIR,env.RUST_BACKUPS_DIR]){await fs.mkdir(directory,{recursive:true});await writeJSON(path.join(directory,'.lobby-goblin-rust.json'),{game:'rust',instance});}
 await fs.writeFile(path.join(identity,'cfg/server.cfg'),'server.hostname "North Coast · Rust"\nserver.description "A quieter place to build."\nserver.maxplayers 50\nserver.saveinterval 600\n');
+await fs.writeFile(path.join(env.RUST_INSTALL_ROOT,'RustDedicated'),'Synthetic game binary marker');
 await fs.writeFile(path.join(identity,'proceduralmap.4000.123.1.sav'),'Synthetic Rust world fixture');await fs.writeFile(path.join(identity,'player.blueprints.5.db'),'Synthetic player database');
 await fs.writeFile(env.RUST_RCON_PASSWORD_FILE,'fixture_only_password_1234567890123456');await fs.writeFile(env.CONTROLLER_TOKEN_FILE,'fixture-only-token');
 await writeJSON(path.join(env.AUTH_DIR,'users.json'),{admin:{...hashPassword('rust-preview-password'),role:'admin'},viewer:{...hashPassword('rust-preview-password'),role:'viewer'},pending:{...hashPassword('rust-preview-password'),role:'member',grants:{}},member:{...hashPassword('rust-preview-password'),role:'member',grants:{standalone:['server.view','mods.manage']}}});

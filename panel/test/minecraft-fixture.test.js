@@ -157,7 +157,7 @@ test('synthetic worker fencing rejects foreign scope, commands, mounts, network 
   );
   assert.throws(() => fixtureScope({...scope, volume: 'foreign'}));
 });
-test('production dispatch remains closed and Minecraft is not registered', async () => {
+test('fixture providers stay closed to production dispatch with vanilla registered', async () => {
   for (const provider of ['mojang', 'mojang-fixture'])
     assert.throws(
       () =>
@@ -174,7 +174,7 @@ test('production dispatch remains closed and Minecraft is not registered', async
       new URL('../applications/registry.json', import.meta.url),
     ),
   );
-  assert.deepEqual(registry, ['factorio', 'rust', 'status-page', 'laravel']);
+  assert.deepEqual(registry, ['factorio', 'rust', 'status-page', 'laravel', 'minecraft-java']);
 });
 test('management binding uses only its explicit private slot', () => {
   assert.equal(

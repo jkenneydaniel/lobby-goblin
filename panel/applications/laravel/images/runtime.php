@@ -40,7 +40,10 @@ function prepare(): void
         || $db->query('SELECT ticks FROM activity WHERE id=1')->fetchColumn() === false) {
         throw new RuntimeException();
     }
-    foreach (['scheduler', 'worker', 'completed'] as $role) {
+    if (file_put_contents('storage/framework/boot', bin2hex(random_bytes(16))) !== 32) {
+        throw new RuntimeException();
+    }
+    foreach (['scheduler', 'worker', 'completed', 'retry'] as $role) {
         $marker = 'storage/framework/'.$role;
         if (file_exists($marker) && !unlink($marker)) {
             throw new RuntimeException();

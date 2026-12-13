@@ -2,7 +2,7 @@
   "version": 1,
   "id": "laravel",
   "name": "Laravel",
-  "revision": 1,
+  "revision": 2,
   "kind": "application",
   "primary": "web",
   "services": [
@@ -16,8 +16,8 @@
         "version": 1,
         "imagePolicy": {
           "version": 1,
-          "defaultImage": "ghcr.io/jkenneydaniel/laravel:13.46.0-lg.1",
-          "referencePattern": "^ghcr\\.io/jkenneydaniel/laravel:13\\.46\\.0-lg\\.(?<revision>1)$",
+          "defaultImage": "ghcr.io/jkenneydaniel/laravel:13.46.0-lg.2",
+          "referencePattern": "^ghcr\\.io/jkenneydaniel/laravel:13\\.46\\.0-lg\\.(?<revision>[12])$",
           "architecture": "amd64",
           "labels": {
             "io.lobby-goblin.compatibility": "13.46.0",
@@ -37,7 +37,7 @@
             "fields": [],
             "help": "Laravel 13 starter with SQLite, a queue worker and a scheduler. All three start and stop together. Edit the public page in Settings while stopped."
           },
-          "snapshotHelp": "Stop Laravel to capture SQLite and files together. Each clone receives a fresh application key."
+          "snapshotHelp": "Stop the source before publishing. A verified copy of SQLite and files runs on Laravel 13.46.0-lg.2 with schema 1 and a fresh key. Reapply the HTTPS origin. Keep the original for rollback."
         },
         "storage": {
           "dataTarget": "/data",

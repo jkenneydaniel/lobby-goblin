@@ -108,6 +108,14 @@ Review the Git diff and generated manifests before publishing. Private runtime
 paths remain excluded. The public source is MIT licensed.
 
 CI runs tests, validates default Compose configuration and builds the image.
+Open a pull request (a draft is sufficient) for automatic branch validation.
+The PR runs against the proposed merge, and a newer revision cancels superseded
+runs on that PR. Push validation runs on `main` and tags. This avoids running
+the same suite twice on every PR revision. Existing workflow path filters
+still apply. Use **Run workflow** on the branch for pre-PR checks and leave
+publication options off. Manual application image runs retain a separate
+publication lock.
+
 Publishing a GitHub Release tagged `v<version>` matching `panel/package.json` runs the release packaging
 workflow and attaches both source bundles, checksums, manifests and installer
 metadata. The separate **Lobby Goblin game images** workflow (`game-images.yml`) builds
@@ -164,8 +172,14 @@ npm test
 
 From the repository root, `npm run test:browser --prefix panel` also runs the
 suite after those dependencies are installed. It runs Chromium at desktop and
-390 px mobile widths against disposable loopback fixtures. Ports 31731–31737
-must be free: the runner deliberately refuses to reuse an existing listener.
+390 px mobile widths in parallel. Each project has one worker and a separate
+set of disposable loopback processes, so account edits, drafts and operation
+history cannot cross between desktop and mobile. Keep ports 31731–31734,
+31736–31738, 31741–31744 and 31746–31748 free. The runner refuses to reuse
+an existing listener. In specs, read `origins` inside a test or fixture so
+the current project's network allowlist is used. On machines with limited
+memory, run `npm test -- --workers=1` in `panel/test/browser` to run the two
+projects sequentially.
 There is no configurable live-panel URL or real Docker/game transport. The
 browser context blocks external requests, and recovery fixtures reject host
 mutations. Temporary accounts/storage are removed when fixture processes exit.

@@ -165,6 +165,37 @@ Factorio continues to use its existing **Settings → Updates** flow and officia
 headless source. See the [minimal application guide](ADDING_AN_APPLICATION.md)
 for small image-owned applications that need no game-specific adapter.
 
+## Scheduled map wipes
+
+An administrator opens **Software → Schedule a map wipe**, selects the local
+start time and window, then reviews the exact world, player interruption and
+policy. **Map only** keeps learned blueprints. **Map and player blueprints**
+also retires the numbered blueprint databases and SQLite sidecars. Settings,
+plugins and other player stores are kept. The startup seed and size still
+determine the next map. Cancel a pending window from **Overview**.
+
+The controller supports one existing `proceduralmap.<size>.<seed>.<build>.sav`,
+its numbered save rotations and matching `proceduralmap.<size>.<seed>.map`.
+An ambiguous or custom save, linked target, unclean shutdown or changed review
+blocks the wipe. Recheck the schedule after software changes. A stopped server
+requires the empty-server wait and player warning to be off and stays stopped.
+A running server saves and stops gracefully. A full `before-wipe` archive must
+pass verification before files move. A backup failure can leave Rust stopped.
+
+After interruption, inspect **Operations**, then open **Software → Review
+interrupted wipe**. With Rust cleanly stopped, confirm restoration of the
+retained files. Conflicting copies require manual review. Rust remains stopped
+after this rollback. A completed wipe is never retried automatically. Check
+startup and the new world separately. Preserve the archive and private
+`.lobby-goblin-wipe-<id>` directory beside the identity until recovery has
+been tested. Retained directories consume storage outside backup retention.
+After completion, use the manual recovery procedure below.
+
+**Settings** shows changes among saved values and the two latest successful
+panel starts. The comparison uses only the four editable fields, excludes
+other configuration lines and cannot detect runtime console overrides or
+starts outside the panel.
+
 ## Backup consistency and recovery
 
 For a running Rust server, the module preflights the identity, asks `server.save`,
@@ -222,7 +253,12 @@ while Rust stays ready. Hot changes request load/reload/unload; inspect Logs for
 compilation results. Updates preserve disabled state and plugin data/configuration.
 There are no background plugin updates.
 
-Open **Framework, uploads & configuration** for the existing manual tools below.
+In **Framework, uploads & configuration**, select **Check framework and plugins**
+to verify managed file hashes and scan enabled sources. The check recognizes
+single-plugin `// Requires: Name` directives and CarbonPlugin base classes
+on Oxide. Optional references are ignored. Library and manual changes that
+introduce a missing dependency or incompatible base class are blocked.
+Inspect game logs separately for runtime compatibility and compilation errors.
 
 Stop Rust first, choose the framework and select **Review installation**. Review
 shows the official Linux release/version and SHA-256 checksum. Confirmation pins

@@ -81,3 +81,21 @@ test('review cleanup failure cannot roll back a committed framework or change wo
  assert.equal(await fs.readFile(path.join(f.root,'RustDedicated_Data/Managed/Assembly-CSharp.dll'),'utf8'),'oxide patched game');
  assert.equal(await fs.readFile(path.join(f.root,'server/lobby-goblin-rust/world.sav'),'utf8'),'WORLD SENTINEL');
 });
+
+test('plugin readiness checks explicit dependencies, disabled plugins, framework drift and incompatible base classes',async t=>{
+ const f=await fixture(t);await f.install('oxide');
+ const plugin=(name,source)=>f.manager.plugin({operation:'install',name:name+'.cs',source});
+ const source='// Requires: CoreBoost.cs\r\nclass Gather : RustPlugin {}';
+ await assert.rejects(plugin('Gather',source),/requires CoreBoost/);
+ await assert.rejects(plugin('NeedsCarbon','class NeedsCarbon : CarbonPlugin {}'),/needs Carbon/);
+ await plugin('CoreBoost','class CoreBoost : RustPlugin {}');
+ await plugin('Gather',source);
+ await assert.rejects(f.manager.plugin({operation:'disable',name:'CoreBoost.cs'}),/requires CoreBoost/);
+ assert.deepEqual((await f.manager.readiness()).issues,[]);
+ await fs.rename(path.join(f.root,'oxide/plugins/CoreBoost.cs'),path.join(f.root,'oxide/plugins/CoreBoost.cs.disabled'));
+ assert.deepEqual((await f.manager.readiness()).issues,[{name:'Gather.cs',warning:null,missing:['CoreBoost']}]);
+ await f.manager.plugin({operation:'enable',name:'CoreBoost.cs'});
+ assert.deepEqual((await f.manager.readiness()).issues,[]);
+ await fs.writeFile(path.join(f.root,'RustDedicated_Data/Managed/Oxide.Rust.dll'),'manual change');
+ await assert.rejects(f.manager.readiness(),/outside the panel/);
+});

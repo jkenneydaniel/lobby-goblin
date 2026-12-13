@@ -1,3 +1,4 @@
+import {fleetAttention} from './attention.js';
 import {filterOptions} from './filter-options.js';
 import {slicePage, listPageControls} from '../shared/list-pages.js';
 import {escapeHTML as esc} from '../shared/view.js';
@@ -159,7 +160,7 @@ export function serverCollection(snapshot, admin, filters) {
               admin,
               filters.sort === 'host' ? filters.collapsed || new Set() : null,
             );
-  return `<div class="server-collection">${statusButtons}${toolbar}
+  return `<div class="server-collection">${fleetAttention(snapshot, admin)}${statusButtons}${toolbar}
     ${listPageControls(visible)}
     ${inventory}
     <div class="server-list-footer"><p class="server-count" role="status" aria-live="polite" aria-atomic="true">${visible.pages > 1 ? '' : 'Showing '}${servers.length}${visible.pages > 1 ? ' matching' : ''} of ${snapshot.servers.length} ${snapshot.servers.length === 1 ? 'server' : 'servers'}</p><button type="button" class="quiet" data-clear-server-filters ${active ? '' : 'hidden disabled'}>Clear filters</button></div>

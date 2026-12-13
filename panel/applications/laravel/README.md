@@ -16,9 +16,62 @@ application as one unit.
    network. Panel login and TLS do not extend to application traffic.
 4. Stop the application to edit **Site name** and **Welcome message** in
    **Settings**. Both are public text. Start again to apply the changes.
-5. For a recovery point, stop the application and publish a snapshot.
-   Clone it to an independent instance on the same image. Check the page,
-   job count and application files before retiring any original instance.
+5. Check **Overview** for combined readiness and individual HTTP/SQLite,
+   worker, scheduler and job completion checks. Missing checks on older
+   images, stale observations and stopped instances are unavailable.
+
+## Deployment and rollback
+
+Administrators can open **Deployment** to compare the installed image with
+the reviewed target. The preview uses the current probe or reads the stopped
+database header without opening SQLite in the panel. The first reviewed
+upgrade is from `13.46.0-lg.1` to `13.46.0-lg.2`. Both use schema 1.
+No migration SQL runs on the source. The panel recognizes the exact earlier
+package fingerprint. A changed definition or an unexpected schema requires
+operator review.
+
+1. Confirm the target image is available. Stop writes and stop the original
+   application. Publish a snapshot in **Servers**. Keep the original volume.
+2. In **Library**, create a separate Laravel instance from the verified
+   snapshot. The upgrade checks the SQLite header before copying data.
+   Startup checks integrity and schema before serving. The new instance has
+   independent credentials, a fresh application key and no origin override.
+3. Check the page, job count, role checks and files. Stop the copy to set its
+   HTTPS origin if needed. Start it again and verify the canonical link before
+   pointing the reverse proxy at its allocated HTTP port.
+4. For rollback, stop writes and stop the copy. Start the original, verify
+   readiness and point traffic back. Preserve the copy for reconciliation.
+   Writes since cutover stay on that copy. Cloning back to the older image
+   is unsupported.
+
+### Failed jobs
+
+**Deployment → Failed jobs** shows eligible counter increments among the
+ten most recent failures. Only the UUID and UTC failure time are shared.
+The starter never sends exception text or serialized job bodies to the panel.
+After checking that another increment is safe, confirm **Retry** for one row.
+The controller checks the current boot and worker, then publishes a
+short-lived, single-job request. The worker removes the still-eligible
+failure and queues a **new** counter job in one SQLite transaction. It never
+deserializes the failed payload. A queued receipt confirms dispatch. Check
+job completion separately. If the result is uncertain, inspect the current
+failures and counter before trying again. There is no automatic retry.
+
+### Private settings and HTTPS
+
+Stop the current image before using **Deployment → Environment**. Set an
+HTTPS origin such as `https://site.example.com` to update Laravel's application
+URL and the public page's canonical link. Clear it to remove the override.
+Configure DNS, certificates and HTTPS termination on a separate reverse
+proxy. Keep the allocated HTTP port private. The panel never contacts the
+supplied domain or provisions certificates.
+
+**Rotate instance key** generates a fresh 32-byte key. The panel never
+displays the key or accepts arbitrary environment variables. Rotation is
+irreversible and invalidates past encrypted values. Use this only with the
+starter's unencrypted data. The key and instance-specific origin settings
+are excluded from backups and snapshot clones. Retained volume recovery
+preserves both.
 
 ## Runtime and failure boundaries
 
@@ -79,6 +132,6 @@ user-supplied shell command or arbitrary image field in the panel.
 Run `node tools/application-images.mjs check laravel/server` for the isolated
 context and locked version checks. The application images CI workflow builds
 the image and exercises the real host, broker, private volume, HTTP listener,
-worker, scheduler, settings, stopped backup, clone and removal on a disposable
+worker, scheduler, retry, origin, key rotation, stopped backup, clone and removal on a disposable
 engine. The installer transports PHP sources with a `.php.html` suffix for
 historical updaters. The build context restores their PHP filenames.

@@ -155,6 +155,21 @@ export function validateManagedGame(module) {
     'Duplicate game creation fields.',
   );
   const catalog = managed.catalog;
+  const terms = creation.terms;
+  if (terms !== undefined)
+    assert(
+      terms &&
+        terms.id === module.id + '@' + catalog.version &&
+        Object.keys(terms).every((key) =>
+          ['id', 'label', 'url', 'notice'].includes(key),
+        ) &&
+        typeof terms.url === 'string' &&
+        /^https:\/\/[a-z0-9.-]+\/[a-zA-Z0-9_./-]+$/.test(terms.url) &&
+        [terms.label, terms.notice].every(
+          (value) => typeof value === 'string' && value.length > 0 && value.length <= 240,
+        ),
+      'Invalid application terms.',
+    );
   if (managed.runtime) runtimeOption(managed.runtime, {application: module.id, baseSoftware: managed.software});
   if (managed.softwareWorker !== undefined) {
     softwareWorkerDeclaration(managed.softwareWorker, module.id);
@@ -273,6 +288,13 @@ export function validateManagedCreation(input, module) {
   }, module);
   const seedRange = creationSeedRange(policy, kind);
   const gameFields = {};
+  if (policy.terms) {
+    assert(
+      input.acceptedTerms === policy.terms.id,
+      'Review and accept the ' + policy.terms.label + ' for this release.',
+    );
+    gameFields.acceptedTerms = policy.terms.id;
+  }
   if (seedRange) {
     const seed = input.seed === '' || input.seed == null ? null : Number(input.seed);
     assert(
@@ -295,8 +317,12 @@ export function validateManagedCreation(input, module) {
       validId(input.snapshotId),
     'Invalid snapshot.',
   );
+  // Use the existing strictly typed field, so older agents reject an unknown
+  // startup policy instead of silently starting a requested stopped clone.
+  const manualClone = input.autoStart === 'manual-clone';
+  assert(!manualClone || input.snapshotId, 'A stopped clone needs a snapshot.');
   assert(
-    input.autoStart === undefined || typeof input.autoStart === 'boolean',
+    input.autoStart === undefined || typeof input.autoStart === 'boolean' || manualClone,
     'Invalid startup preference.',
   );
   assert(input.softwareMode === undefined || input.softwareMode === (module.managed.software?.mode || 'image') || module.managed.runtime && input.softwareMode === (module.managed.runtime.key || 'runtime'), 'This application does not support that software delivery mode.');
@@ -321,6 +347,7 @@ export function validateManagedCreation(input, module) {
     ...fields,
     ...gameFields,
     snapshotId: input.snapshotId || null,
-    autoStart: input.autoStart !== false,
+    autoStart: !manualClone && input.autoStart !== false,
+    ...(manualClone ? {manualClone:true} : {}),
   };
 }

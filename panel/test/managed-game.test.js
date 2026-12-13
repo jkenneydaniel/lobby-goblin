@@ -16,7 +16,7 @@ for (const module of registeredApplications())
     assert.equal(catalog.id, module.id);
     assert.equal(catalog.image, managed.catalog.image);
     const creation = validateManagedCreation(
-      {game: module.id, name: 'Fixture'},
+      {game: module.id, name: 'Fixture', acceptedTerms: catalog.creation.terms?.id},
       module,
     );
     assert.equal(creation.memoryGiB, catalog.memoryGiB);

@@ -66,6 +66,13 @@ const profiles = {
       decode: configurationRecord,
     },
     {
+      file: 'maintenance-window.json',
+      namespace: 'configuration',
+      key: 'maintenance-window',
+      schemaVersion: 1,
+      decode: configurationRecord,
+    },
+    {
       file: 'backup-retention.json',
       namespace: 'configuration',
       key: 'backup-retention',

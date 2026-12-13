@@ -221,6 +221,10 @@
   font-size: 24px;
 }
 .product-confirm-message {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  max-height: 50vh;
+  overflow-y: auto;
   color: var(--product-muted);
 }
 .product-eyebrow {

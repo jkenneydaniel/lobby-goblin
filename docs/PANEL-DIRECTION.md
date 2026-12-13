@@ -97,8 +97,9 @@ The lead owns the backlog and qualification studies. Prioritize:
 2. One additional game studied against installation, exact software identity,
    readiness, graceful save/stop and backup/recovery requirements. Minecraft Java
    and native Bedrock are goals, including edition-appropriate mods and Add-Ons.
-   The [edition/content plan](MINECRAFT.md) separates those tracks from the approved
-   Java fixture slice. Valheim follows; neither game is registered.
+   The [edition/content plan](MINECRAFT.md) separates those tracks from the
+   registered vanilla Java preview and synthetic management prototype.
+   Valheim follows.
 3. Extend the [single-container Laravel pilot](../panel/applications/laravel/README.md)
    only after reviewing independent service lifecycles, migration permissions
    and consistent recovery across external stores.

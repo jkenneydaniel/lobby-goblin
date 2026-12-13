@@ -1,6 +1,7 @@
 // One source of controller route exposure for web, local fleet and remote agents.
 export const sharedControllerEndpoints = Object.freeze({
   '/status': {GET: 'viewer'},
+  '/metrics-history': {GET: 'viewer', POST: 'admin'},
   '/capabilities': {GET: 'viewer'},
   '/audit': {GET:'admin'},
   '/diagnostics': {GET: 'admin'},
@@ -10,6 +11,7 @@ export const sharedControllerEndpoints = Object.freeze({
   '/jobs': {GET: 'viewer', POST: 'admin'},
   '/jobs/recovery': {POST: 'admin'},
   '/download': {GET: 'admin'},
+  '/maintenance': {GET: 'admin', POST: 'admin'},
   '/schedule': {POST: 'admin'},
   '/backup-retention': {POST: 'admin'},
   '/application-releases': {GET: 'admin'},

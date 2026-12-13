@@ -1,13 +1,16 @@
 import {followPanelLink} from './fleet-navigation.js';
 import {test as base, expect} from '@playwright/test';
 import {origins} from './playwright.config.js';
+import {trackPageRoutes} from './route-drain.js';
 import fs from 'node:fs/promises';
 
 const test = base.extend({page: async ({page}, use) => {
-  const errors = [];
+  const routes = trackPageRoutes(page), errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.context().route('**/*', route => Object.values(origins).includes(new URL(route.request().url()).origin) ? route.continue() : route.abort());
-  await use(page); expect(errors).toEqual([]);
+  // The save revision can render before the follow-up archive read finishes.
+  try { await use(page); } finally { await routes.dispose(); }
+  expect(errors).toEqual([]);
 }});
 
 test('cleanup drafts survive unrelated backup completion and stale save until explicit reload', async ({page}) => {
@@ -79,7 +82,7 @@ test('cleanup drafts survive unrelated backup completion and stale save until ex
 });
 
 async function moduleFixture(page) {
-  const files = ['shared/backups.js', 'backup-retention.js', 'scope.js', 'shared/view.js', 'shared/list-pages.js'];
+  const files = ['shared/backups.js', 'shared/backup-comparison.js', 'backup-retention.js', 'scope.js', 'shared/view.js', 'shared/list-pages.js'];
   await page.route('**/fixture-assets/**', async route => {
     const relative = new URL(route.request().url()).pathname.slice('/fixture-assets/'.length);
     if (!files.includes(relative)) return route.abort();

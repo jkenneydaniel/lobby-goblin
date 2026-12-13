@@ -137,10 +137,14 @@ export function serverState(value) {
 }
 
 // A slow request must not cause several overlapping refreshes of the same view.
-export function pollEvery(work, delay) {
-  let running = false;
+export function pollEvery(work, delay, cadence) {
+  let running = false,
+    last = Date.now();
   return setInterval(async () => {
-    if (running) return;
+    const now = Date.now();
+    if (running || (cadence && now >= last && now - last < cadence() - 100))
+      return;
+    last = now;
     running = true;
     try {
       await work();

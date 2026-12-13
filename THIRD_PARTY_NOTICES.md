@@ -1,7 +1,7 @@
 # Third-party notices
 
 Lobby Goblin is unofficial and is not affiliated with or endorsed by Wube
-Software or Facepunch Studios. Game names and trademarks belong to their
+Software, Facepunch Studios, Mojang or Microsoft. Game names and trademarks belong to their
 respective owners.
 
 - [Factorio](https://factorio.com/) is proprietary software from Wube Software.
@@ -14,6 +14,12 @@ respective owners.
   Factorio game. It is referenced, not vendored here. Our optional image is built
   independently from Debian and the official Wube headless download; its startup
   and RCON tools are maintained in `panel/applications/factorio/images/`.
+- [Minecraft Java Edition](https://www.minecraft.net/en-us/download/server)
+  belongs to its respective owners. The preview launcher image contains no
+  game software. An authorized host obtains the server from Mojang after
+  explicit [EULA](https://www.minecraft.net/en-us/eula) acceptance. The launcher
+  uses [Eclipse Temurin](https://adoptium.net/temurin/) with the runtime and
+  component notices in its base image.
 - [Rust](https://rust.facepunch.com/) is proprietary software from Facepunch
   Studios. The first-party Rust image downloads its dedicated server separately
   through SteamCMD. The [Didstopia image](https://github.com/Didstopia/rust-server)

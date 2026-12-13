@@ -207,3 +207,13 @@ test('a Rust hot-apply preparation failure leaves the server online without a li
  const f=await rust(t);f.run(true);const plan=await f.library.plan({id:'example',mode:'hot'});await fs.writeFile(path.join(f.state,'mods/mod-library/history'),'BLOCK HISTORY CREATION');
  await assert.rejects(f.library.install(plan.id),/Mod directories/);assert.deepEqual(f.lifecycle(),{running:true,starts:0,stops:0});assert.equal((await view(f.library)).items.length,0);assert.deepEqual(f.commands,[]);
 });
+
+test('Rust library refuses to disable or remove a dependency still required by an enabled manual plugin',async t=>{
+  const f=await rust(t);
+  await f.library.install((await f.library.plan({id:'example'})).id);
+  await f.mods.plugin({operation:'install',name:'Dependent.cs',source:'// Requires: Example\nclass Dependent : RustPlugin {}'});
+  for(const operation of ['disable','remove'])await assert.rejects(f.library.plan({id:'example',operation}),/Dependent.cs requires Example/);
+  await f.mods.plugin({operation:'disable',name:'Dependent.cs'});
+  await f.library.install((await f.library.plan({id:'example',operation:'disable'})).id);
+  assert.equal((await view(f.library)).items.find(item=>item.id==='example').enabled,false);
+});

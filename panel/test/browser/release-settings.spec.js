@@ -74,7 +74,16 @@ test('server creation follows package seed bounds without narrowing Factorio',as
   await expect(seed).toBeHidden();
   await expect(seed).toBeDisabled();
   await expect(form.locator('[name=maxPlayers]')).toBeEnabled();
+  await form.locator('[name=game]').selectOption('minecraft-java');
+  const terms = form.getByRole('checkbox',{name:/I agree to the Minecraft EULA/});
+  await expect(terms).toBeVisible();
+  await expect(terms).not.toBeChecked();
+  expect(await terms.evaluate(input=>input.validity.valueMissing)).toBe(true);
+  await expect(form.getByRole('link',{name:'Minecraft EULA'})).toHaveAttribute('href','https://www.minecraft.net/en-us/eula');
+  await expect(seed).toBeDisabled();
+  await expect(form.locator('[name=maxPlayers]')).toHaveValue('8');
   await form.locator('[name=game]').selectOption('laravel');
+  await expect(terms).toHaveCount(0);
   await expect(form).toContainText('Laravel 13 starter');
   await expect(form.locator('[name=maxPlayers]')).toBeHidden();
   await expect(seed).toBeDisabled();

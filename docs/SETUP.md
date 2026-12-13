@@ -264,6 +264,23 @@ This invalidates previous setup/recovery invitations and retains registered user
 Do not run setup or start a second stack against another server's data directory.
 
 
+## Server performance history
+
+Open **Overview → Performance** for a server. **Live** shows up to five minutes
+from the current tab. Choose **1h**, **24h** or **7d** for controller history.
+Each point shows the highest observed value in a one-minute, ten-minute or
+one-hour interval, respectively. Gaps indicate missing observations. Expand
+**Readings** to see the peaks by interval start in your local time. Expand the
+event counts for times of successful restart jobs and failed or interrupted
+operations. Restarts outside the controller may have no marker.
+
+Recording starts by default and retains up to seven days per server.
+Administrators can open **History settings** on a historical range, select
+one day, seven days or off, then confirm **Save retention**. Reducing retention
+deletes older readings and markers. Turning it off clears all history and
+stops background sampling. Live charts remain available.
+
+
 ## Operations and upgrades
 
 Use the panel for saves, backups and world changes. World switches/restores

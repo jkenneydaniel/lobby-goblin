@@ -108,6 +108,36 @@ test('Rust software recovery requires an inspection and confirms paired world re
   expect(fixture.submissions.map(({action, params}) => ({action, params}))).toEqual([{action: 'software-recover-modded', params: {review: 'a'.repeat(64), confirm: true}}]);
 });
 
+test('Rust map wipe requires a reviewed policy, cancellation submits nothing, and confirmation schedules a window', async ({page}) => {
+  const requests = [];
+  await page.route('**/api/maintenance', route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({json: {}});
+  });
+  await login(page, 'rust');
+  await page.goto(origins.rust + '/#software');
+  await page.getByText('Schedule a map wipe', {exact:true}).click();
+  const form = page.locator('[data-wipe-form]');
+  const tomorrow = new Date(Date.now() + 86400000);
+  await form.locator('[name=time]').fill(new Date(tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60000).toISOString().slice(0,16));
+  await form.locator('[name=waitEmpty]').uncheck();
+  await form.getByRole('button', {name:'Review map wipe'}).click();
+  const review = page.getByRole('dialog');
+  await expect(review).toContainText('keep blueprints');
+  await review.getByRole('button', {name:'Cancel',exact:true}).click();
+  expect(requests).toEqual([]);
+  await form.locator('[name=mode]').selectOption('map-blueprints');
+  await form.getByRole('button', {name:'Review map wipe'}).click();
+  await expect(review).toContainText('player.blueprints.5.db');
+  await review.getByRole('button', {name:'Schedule wipe'}).click();
+  await expect(page.locator('[data-wipe-note]')).toContainText('Wipe scheduled');
+  expect(requests).toEqual([{
+    operation:'schedule',action:'wipe',confirm:true,backup:false,countdown:0,waitEmpty:false,windowMinutes:30,
+    startAt:expect.any(String),params:{mode:'map-blueprints',review:expect.stringMatching(/^[0-9a-f]{64}$/)},
+  }]);
+});
+
 test('Rust legacy software is explained and remains inaccessible to viewers', async ({page}) => {
   await login(page, 'rust'); await page.goto(origins.rust + '/#software');
   await expect(page.locator('[data-source]')).toContainText('not converted automatically');
@@ -244,7 +274,13 @@ test('Factorio historical selection warns before a downgrade and never submits u
   await picker.fill('2.0.999');await page.locator('#software-update-form').evaluate(form=>form.requestSubmit());
   await expect(page.getByRole('dialog')).toHaveCount(0);expect(submissions).toEqual([]);
   await picker.fill('2.0.77');await picker.press('Enter');
-  await page.getByRole('button',{name:'Review software update',exact:true}).click();
+  await page.route('**/api/upgrade-mods?version=2.0.77',route=>route.fulfill({status:409,json:{error:'Enabled mods cannot load on this release.'}}),{times:1});
+  const review=page.getByRole('button',{name:'Review software update',exact:true});
+  await review.click();
+  await expect(page.getByText('Enabled mods cannot load on this release.')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);expect(submissions).toEqual([]);
+  await review.click();
+  await expect(page.getByRole('dialog')).toContainText('enabled mods checked');
   await expect(page.getByRole('dialog')).toContainText('older release');
   await expect(page.getByRole('dialog')).toContainText('may not load');
   await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();expect(submissions).toEqual([]);
@@ -1422,14 +1458,12 @@ test('signing in as an account without the current server returns to its server 
 test('interrupted operations can be inspected and acknowledged without replaying them', async ({
   page,
 }, testInfo) => {
-  const game =
-      testInfo.project.name === 'mobile' ? 'recoveryMobile' : 'recoveryDesktop',
-    writes = [];
+  const writes = [];
   page.on('request', (req) => {
     if (req.method() === 'POST' && req.url().endsWith('/api/jobs'))
       writes.push(req.url());
   });
-  await login(page, game);
+  await login(page, 'recovery');
   const recovery = page.getByRole('region', {name: 'Operation recovery'});
   await expect(recovery).toContainText('Review interrupted operations');
   await expect(
@@ -1811,6 +1845,8 @@ test('extracted Rust mod tools keep stopped-server restrictions', async ({
     page.getByRole('button', {name: 'Save configuration', exact: true}),
   ).toBeDisabled();
   await expect(page.locator('#mods-note')).not.toContainText('Loading');
+  await page.getByRole('button', {name: 'Check framework and plugins'}).click();
+  await expect(page.locator('#plugin-report')).toContainText('No declared dependency conflicts found');
 });
 
 test('extracted fleet host settings preserve a draft across navigation and explicit reload discards it', async ({
@@ -3249,7 +3285,7 @@ test('Laravel Overview uses the combined health check, web address and container
   await page.route('**/application-definition.json',route=>route.fulfill({json:publicContract(selectedApplication('laravel'))}));
   await page.route('**/api/status',route=>route.fulfill({json:{
     name:'Synthetic Laravel',connection:'app.example.test:8080',running:true,ready:true,summary:{state:'ready'},
-    services:[{id:'web',ready:true}],cpu:3.1,memory:104857600
+    services:[{id:'web',ready:true,checks:{web:true,worker:true,scheduler:true,completed:true}}],cpu:3.1,memory:104857600
   }}));
   await page.goto(origins.application);
   await page.getByLabel('Username',{exact:true}).fill('Owner');
@@ -3260,7 +3296,35 @@ test('Laravel Overview uses the combined health check, web address and container
   await expect(page.locator('[data-fields]')).toContainText('Healthy');
   await expect(page.locator('[data-trends]')).toContainText('100.0 MiB');
   await expect(page.locator('[data-trends]')).not.toContainText('Players');
+  for (const label of ['HTTP and SQLite','Queue worker','Scheduler','Job completion'])
+    await expect(page.locator('[data-fields]')).toContainText(label);
   await page.screenshot({path:info.outputPath('laravel.png')});
+
+  const failed = {uuid:'deadbeef-0000-4444-aaaa-000000000000',name:'Counter increment',at:'2026-12-01 12:00:00'};
+  const writes=[];
+  await page.route('**/api/laravel/deployment',route=>route.fulfill({json:{checks:[{label:'Schema',value:'1 → 1'}]}}));
+  await page.route('**/api/laravel/environment',route=>route.fulfill({json:{settings:[{label:'HTTPS origin',value:'Default'}]}}));
+  await page.route('**/api/laravel/failures',route=>route.fulfill({json:{available:true,failed:[failed]}}));
+  await page.route('**/api/jobs',route=>{
+    if(route.request().method()!=='POST')return route.continue();
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({status:202,json:{id:'fixture',state:'queued'}});
+  });
+  await page.goto(origins.application+'/#deployment');
+  await expect(page.getByText('1 → 1',{exact:true})).toBeVisible();
+  await page.locator('#application-sections').getByText('Environment').click();
+  await expect(page.getByRole('button',{name:'Apply origin'})).toBeDisabled();
+  await page.locator('#application-sections').getByText('Failed jobs').click();
+  await expect(page.getByText(failed.uuid)).toBeVisible();
+  await page.getByRole('button',{name:'Retry',exact:true}).click();
+  const review=page.getByRole('dialog');
+  await expect(review).toContainText('Retry this scheduled job?');
+  expect(writes).toEqual([]);
+  await expect(review).toContainText(failed.uuid);
+  await review.getByRole('button',{name:'Continue',exact:true}).click();
+  await expect.poll(()=>writes.length).toBe(1);
+  expect(writes[0].action).toBe('retry-tick');
+  expect(writes[0].params).toEqual({uuid:failed.uuid,confirm:true});
 });
 
 test('Rust Overview shows its map, capacity, FPS and uptime',async({page},info)=>{
@@ -3269,4 +3333,168 @@ test('Rust Overview shows its map, capacity, FPS and uptime',async({page},info)=
   await expect(page.locator('[data-fields]')).toContainText('206 min');
   await expect(page.locator('[data-trends] #fps')).toHaveText('61');
   await page.screenshot({path:info.outputPath('rust.png')});
+});
+
+test('server performance history shows gaps and markers and confirms retention changes',async({page},info)=>{
+  let days=7;
+  const changes=[],reads=[];
+  await page.route('**/api/metrics-history*',route=>{
+    const request=route.request();
+    if(request.method()==='POST'){
+      const body=request.postDataJSON();
+      changes.push(body);
+      days=body.days;
+      return route.fulfill({json:{days}});
+    }
+    const range=new URL(request.url()).searchParams.get('range');
+    reads.push(range);
+    const step={'1h':60000,'24h':600000,'7d':3600000}[range];
+    const start=Date.parse('2026-12-01T13:00:00Z');
+    const samples=days?Array.from({length:60},(_,i)=>({
+      time:start+i*step, players:i===40?15:i%9, cpu:6+i%4*3+Math.floor(i/9)*6, memory:1048576*(400+i*3)
+    })).filter((_,i)=>i<30||i>35):[];
+    return route.fulfill({json:{
+      samples,markers:days?[[start+15*step,'failure'],[start+32*step,'restart']]:[],
+      days,step,start,end:start+60*step
+    }});
+  });
+  await factorio(page);
+  const performance=page.locator('.overview-history');
+  const range=name=>performance.getByRole('button',{name,exact:true});
+  await expect(range('Live')).toHaveAttribute('aria-pressed','true');
+  expect(reads).toEqual([]);
+  await range('1h').click();
+  await expect(performance).toContainText('1-minute peaks');
+  await expect(performance.locator('[data-value]').first()).toHaveText('15');
+  const chart=performance.locator('svg').first();
+  await expect(chart.locator('path:first-child')).toHaveAttribute('d',/^M.*M/);
+  await expect(chart.locator('.restart')).toHaveCount(1);
+  await expect(chart.locator('.failure')).toHaveCount(1);
+  await performance.locator('[data-events] summary').click();
+  await expect(performance).toContainText('Restart completed');
+  await expect(performance).toContainText('Operation failed or interrupted');
+  await performance.screenshot({path:info.outputPath('performance-history.png')});
+  await performance.getByText('Readings',{exact:true}).click();
+  const table=performance.getByRole('table',{name:'Interval peaks'});
+  await expect(table.locator('tbody tr')).toHaveCount(54);
+  await expect(table.locator('tbody tr').first()).toContainText('577.0 MiB');
+  expect(await page.evaluate(()=>globalThis.document.documentElement.scrollWidth<=globalThis.innerWidth)).toBe(true);
+  await performance.getByText('Readings',{exact:true}).click();
+  await range('24h').click();
+  await expect(performance).toContainText('10-minute peaks');
+  await range('7d').click();
+  await expect(performance).toContainText('60-minute peaks');
+  expect(reads).toEqual(['1h','24h','7d']);
+  await performance.getByText('History settings').click();
+  await performance.getByLabel('Keep performance history').selectOption('0');
+  await performance.screenshot({path:info.outputPath('performance-retention.png')});
+  await performance.getByRole('button',{name:'Save retention'}).click();
+  const dialog=page.getByRole('dialog',{name:'Change performance history?'});
+  await dialog.getByRole('button',{name:'Cancel'}).click();
+  expect(changes).toEqual([]);
+  await performance.getByRole('button',{name:'Save retention'}).click();
+  await dialog.getByRole('button',{name:'Save retention'}).click();
+  await expect(performance).toContainText('History is off for this server.');
+  expect(changes).toEqual([{days:0,previousDays:7,confirm:true}]);
+  await expect(chart).toHaveCount(0);
+  await range('Live').click();
+  await expect(performance).toContainText('This tab');
+  await expect(performance.locator('[data-retention-settings]')).toBeHidden();
+});
+
+test('server performance history leaves viewer controls read-only and can retry missing history',async({page})=>{
+  await page.route('**/api/session',route=>route.fulfill({json:{username:'Viewer',role:'viewer'}}));
+  let reads=0;
+  await page.route('**/api/metrics-history*',route=>++reads===1?route.fulfill({status:503,json:{}}):
+    route.fulfill({json:{days:1,step:3600000,samples:[],markers:[]}}));
+  await page.goto(origins.factorio+scope+'/#overview');
+  const history=page.locator('.overview-history');
+  const select=history.getByRole('button',{name:'7d',exact:true});
+  await select.click();
+  await expect(history).toContainText('Performance history unavailable');
+  await select.click();
+  await expect(history).toContainText('Only 24 hours retained');
+  await expect(history).toContainText('No readings in this period');
+  await expect(history.locator('[data-retention-settings]')).toBeHidden();
+});
+
+test('maintenance window preserves drafts, reviews one exact server, and cancels by scheduled ID',async({page},info)=>{
+  const writes=[];
+  let pending=null;
+  const history=[];
+  await page.route('**/api/maintenance',route=>{
+    const request=route.request();
+    if(request.method()==='POST'){
+      const body=request.postDataJSON();
+      writes.push(body);
+      if(body.operation==='schedule')pending={...body,id:'scheduled-window',label:'Restart',state:'waiting',scheduledBy:'Owner'};
+      else if(body.operation==='cancel'&&pending?.id===body.id){
+        history.push({...pending,state:'cancelled'});
+        pending=null;
+      }
+      return route.fulfill({json:{accepted:true}});
+    }
+    return route.fulfill({json:{pending,history,options:{restart:true,players:true,announce:true,backup:true,software:false}}});
+  });
+  await factorio(page);
+  const window=page.locator('[data-maintenance]');
+  await window.locator('summary').first().click();
+  const time=window.getByLabel('Start time');
+  const next=await page.evaluate(()=>{
+    const due=new Date(Date.now()+3600000);
+    return new Date(+due-due.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  });
+  await time.fill(next);
+  await window.getByLabel('Wait until no players are online').check();
+  await window.getByLabel('Create and verify a backup').check();
+  await window.getByLabel('Player warning').selectOption('60');
+  await window.scrollIntoViewIfNeeded();
+  expect(await page.evaluate(()=>globalThis.document.documentElement.scrollWidth<=globalThis.innerWidth)).toBe(true);
+  await page.screenshot({path:info.outputPath('window.png')});
+  await window.getByRole('button',{name:'Review window'}).click();
+  const dialog=page.getByRole('dialog');
+  await expect(dialog).toContainText(await page.locator('#server-name').innerText());
+  await expect(dialog).toContainText('wait for zero players');
+  await page.keyboard.press('Escape');
+  await expect(time).toHaveValue(next);
+  expect(writes).toEqual([]);
+  await window.getByRole('button',{name:'Review window'}).click();
+  await dialog.getByRole('button',{name:'Schedule maintenance',exact:true}).click();
+  await expect(window.locator('[data-window-current]')).toContainText('scheduled by Owner');
+  expect(writes[0]).toMatchObject({action:'restart',countdown:60,windowMinutes:30,waitEmpty:true,backup:true,confirm:true});
+  await window.getByRole('button',{name:'Cancel maintenance'}).click();
+  await dialog.getByRole('button',{name:'Cancel window',exact:true}).click();
+  await window.getByText('Previous maintenance').click();
+  await expect(window.locator('li')).toContainText('cancelled');
+  expect(writes[1]).toEqual({operation:'cancel',id:'scheduled-window',confirm:true});
+});
+
+test('maintenance window binds an exact software upgrade review before submitting',async({page})=>{
+  const writes=[];
+  const params={version:'2.1.23',review:'d'.repeat(64),confirm:true};
+  const label='Upgrade Factorio 2.0.77 to 2.1.23';
+  await page.route('**/api/application-releases',route=>route.fulfill({json:{
+    choices:['2.0.76','2.0.77',params.version].map(version=>({kind:'software',version,channel:'stable'}))
+  }}));
+  await page.route('**/api/maintenance',route=>{
+    if(route.request().method()==='GET')return route.fulfill({json:{pending:null,history:[],options:{restart:true,backup:true,software:true}}});
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({json:{params,label}});
+  });
+  await factorio(page);
+  const window=page.locator('[data-maintenance]');
+  await window.locator('summary').first().click();
+  await window.locator('[name=action]').selectOption('software-update');
+  await expect(window.getByLabel('Target release').locator('option')).toHaveCount(2);
+  await window.getByLabel('Target release').selectOption(params.version);
+  await expect(window.getByLabel('Create and verify a backup')).toBeHidden();
+  await window.getByLabel('Start time').fill(new Date(Date.now()+86400000).toISOString().slice(0,16));
+  await window.getByRole('button',{name:'Review window'}).click();
+  const dialog=page.getByRole('dialog');
+  await expect(dialog).toContainText(label);
+  await expect(dialog).toContainText('verifies a backup');
+  expect(writes).toEqual([{operation:'review',action:'software-update',params:{version:params.version}}]);
+  await dialog.getByRole('button',{name:'Schedule maintenance',exact:true}).click();
+  await expect.poll(()=>writes.length).toEqual(2);
+  expect(writes[1]).toMatchObject({operation:'schedule',action:'software-update',params,confirm:true,backup:false,countdown:0,waitEmpty:false});
 });

@@ -171,6 +171,7 @@ export async function startWeb(module,{env=process.env,port=Number(env.PORT||808
         body=await readBody(req,web.bodyLimit?.(route)||1024*1024);
         if(route==='/jobs'){let value;try{value=JSON.parse(body);}catch{throw new HttpError(400,'Invalid action.');}value.actor=user.username;if(Object.hasOwn(module.contract.actions,value.action))req.auditAction='server.'+value.action;body=Buffer.from(JSON.stringify(value));}
       }
+      if(route==='/status'&&url.searchParams.has('attention'))requireAdmin(user);
       if(route==='/jobs'&&url.searchParams.has('workflows'))requireAdmin(user);
       if(user.role==='member'){requireAssignment(user,accessScope);let action;if(route==='/jobs'&&body){try{action=JSON.parse(body).action;}catch{throw new HttpError(400,'Invalid action.');}}requireServerPermission(user,accessScope,req.method,route,{module,action,kind:url.searchParams.get('kind')});if(route==='/update-plan'){let plan;try{plan=JSON.parse(body);}catch{throw new HttpError(400,'Invalid update request.');}assert(plan.kind==='game','This account can change game images only.',403);}}
       return proxyResponse(req,res,controller+route+url.search,{headers:{authorization:`Bearer ${token}`,'content-type':req.headers['content-type']||'application/json','x-panel-user':user.username,'x-panel-update-kind':user.role==='member'?'game':'any'},body,download:route==='/download',timeout:['/update-install','/mod-library','/mod-library-plan'].includes(route)?150000:30000});

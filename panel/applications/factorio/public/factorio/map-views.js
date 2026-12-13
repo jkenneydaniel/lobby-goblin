@@ -43,6 +43,27 @@ export function createMapViews(getState, ui) {
           ' objects',
       );
       text(view, '[data-part=seed]', 'Seed ' + map.seed);
+      if (payload.timings) {
+        const {prepareMs, workerMs, decodeMs} = payload.timings;
+        const seconds = (n) =>
+          n < 1000 ? n + ' ms' : (n / 1000).toFixed(1) + ' s';
+        text(
+          view,
+          '[data-part=export-total]',
+          'Snapshot processing · ' + seconds(prepareMs + workerMs + decodeMs),
+        );
+        text(
+          view,
+          '[data-part=export-stages]',
+          'Preparation ' +
+            seconds(prepareMs) +
+            ' · Isolated worker ' +
+            seconds(workerMs) +
+            ' · Validation ' +
+            seconds(decodeMs) +
+            '. Excludes queue time and delivery to this browser.',
+        );
+      } else part(view, '[data-part=export-cost]').remove();
       const pins = part(view, '[data-part=pins]');
       for (const pin of payload.pins) {
         const row = template('pin'),

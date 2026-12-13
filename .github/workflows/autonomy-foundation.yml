@@ -2,10 +2,16 @@ name: Development lead foundation
 on:
   push:
     paths: ['tools/autonomy/**', '.github/workflows/autonomy-foundation.yml']
+    branches: [main]
+    tags: ['**']
   pull_request:
     paths: ['tools/autonomy/**', '.github/workflows/autonomy-foundation.yml']
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   feedback-guards:
     runs-on: ubuntu-latest

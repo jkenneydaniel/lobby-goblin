@@ -21,6 +21,23 @@ import {
 import {regularFile, parseStorageJSON} from './storage/files.js';
 import {withStorageLock} from './storage/coordination.js';
 
+// Retained volumes and active installations share one admission rule.
+// A reviewed layout transition must bind both exact package fingerprints.
+export function matchesInstallation(marker, definition, tools) {
+  if (marker?.id !== definition.id) return false;
+  const fingerprint = definitionFingerprint(definition);
+  if (marker.revision === definition.revision)
+    return marker.sha256 === fingerprint;
+  return (
+    tools?.predecessors?.some(
+      ({revision, sha256, target}) =>
+        revision === marker.revision &&
+        sha256 === marker.sha256 &&
+        target === fingerprint,
+    ) === true
+  );
+}
+
 // Reusable non-game adapter. Runtime and backup providers are trusted registered
 // code, chosen at package registration, never functions/paths from a request.
 // A managed runtime provider supplies Docker-host provisioning when supported.
@@ -33,6 +50,7 @@ export function createServiceApplication(
     secretProviders = {},
     configurationFile,
     configurationSaved,
+    tools,
   },
 ) {
   definition = applicationDefinition(definition);
@@ -90,7 +108,11 @@ export function createServiceApplication(
         ),
       'The JSON settings provider requires a stopped application, revision checks and separately managed secrets.',
     );
+  // Package tools are private to administrators. Shared lifecycle and
+  // settings policies must win even if a package declares a conflicting name.
+  const endpoints = tools?.endpoints || [];
   const routes = {
+    ...Object.fromEntries(endpoints.map((route) => [route, {GET: 'admin'}])),
     '/services': {GET: 'viewer'},
     '/logs': {GET: 'admin'},
     ...(settings ? {'/settings': {GET: 'admin'}} : {}),
@@ -112,6 +134,7 @@ export function createServiceApplication(
       interruption: false,
     },
     actions: {
+      ...tools?.actions,
       ...backupActions(),
       start: action('Start application', false, 'convergent', 'server.operate'),
       stop: action('Stop application', true, 'convergent', 'server.operate'),
@@ -144,6 +167,7 @@ export function createServiceApplication(
         ? {[deploymentPolicy.permission]: 'Deploy this application'}
         : {},
       routes: {
+        ...Object.fromEntries(endpoints.map((route) => [route, {GET: null}])),
         '/services': {GET: 'server.view'},
         '/logs': {GET: 'logs.read'},
         ...(settings ? {'/settings': {GET: 'settings.read'}} : {}),
@@ -203,9 +227,7 @@ export function createServiceApplication(
       );
       const marker = parseStorageJSON(await regularFile(file, {max: 2048}));
       assert(
-        marker?.id === definition.id &&
-          marker.revision === definition.revision &&
-          marker.sha256 === definitionFingerprint(definition),
+        matchesInstallation(marker, definition, tools),
         'The installed application definition revision or contents differ. Review a migration before starting management.',
         409,
       );
@@ -348,7 +370,9 @@ export function createServiceApplication(
         };
         return recent;
       }
+      const extra = tools?.create(ctx, definition);
       const actions = {
+        ...extra?.actions,
         start: async () => {
           await deployment?.requireReady();
           await runtime.start(settings ? (await readSettings()).values : {});
@@ -358,11 +382,18 @@ export function createServiceApplication(
           await runtime.stop();
           return 'Application services are stopped.';
         },
-        restart: async () => {
+        restart: async (_params, _job, window) => {
           await deployment?.requireReady();
           const values = settings ? (await readSettings()).values : {};
+          await window?.guard();
           await runtime.stop();
-          await runtime.start(values);
+          try {
+            if (window?.backup) await ctx.backups.create('before-maintenance', {save:false});
+          } finally {
+            // Once stopped, resume even when backup verification fails.
+            await deployment?.requireReady();
+            await runtime.start(values);
+          }
           return 'Application services have restarted.';
         },
         ...(deployment
@@ -393,6 +424,7 @@ export function createServiceApplication(
       return {
         actions,
         status,
+        maintenancePolicy: () => ({restartBackup:'stopped'}),
         recentStatus: () => recent,
         locations: [],
         invalidate() {
@@ -431,6 +463,8 @@ export function createServiceApplication(
         },
         async waitIdle() {},
         validateAction(body) {
+          if (extra && Object.hasOwn(extra.actions, body.action))
+            extra.validate(body);
           if (body.action === 'save-settings') {
             validateValues(body.params?.values);
             assert(
@@ -481,6 +515,8 @@ export function createServiceApplication(
               message: settings.description,
             });
           }
+          if (endpoints.includes(url.pathname))
+            return json(res, 200, await extra.read(url.pathname));
           assert(false, 'Not found.', 404);
         },
       };

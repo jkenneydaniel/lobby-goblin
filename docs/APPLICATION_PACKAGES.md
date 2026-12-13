@@ -33,6 +33,7 @@ for a working package that needs no custom panel code.
 | Workload | Start with | What the package supplies |
 | --- | --- | --- |
 | Single HTTP process | Status Page or the copyable template | Image, health check, ports, typed public settings and a bounded data claim |
+| Game with an image-owned lifecycle | [Minecraft Java preview](../panel/applications/minecraft-java/README.md) | Fixed launch policy, TCP health probe, version-specific administrator agreement and required world metadata |
 | Game with save or protocol rules | Factorio, Rust or the Arena test package | A managed adapter for readiness, consistent saves, restore and any specialist screens |
 | Laravel with a shared lifecycle | [Laravel starter](../panel/applications/laravel/README.md) | Apache, a queue worker and scheduler, SQLite schema, health checks and private instance storage |
 | Independently managed roles | The `web-stack` test fixture | Process dependencies, per-role readiness, private configuration, deployment and backup contracts |
@@ -87,7 +88,7 @@ reader or public web link.
 
 ## Existing providers
 
-Select `managed-container-v1` for one required web/service/worker lifecycle in one
+Select `managed-container-v1` for one required web, service, worker or game lifecycle in one
 reviewed amd64 image, with TCP/UDP listeners and one data claim. The image owns
 its command and must supply a Docker health check. The provider supplies:
 
@@ -118,6 +119,13 @@ The profile requires a numeric non-root image UID (1–65535) with group 0. Its
 scoped data directory is mode 0770; restored data files are mode 0660. This lets
 the application write its own data without adding privileges to storage workers.
 Private control/state directories remain outside the application's mount.
+
+For a single game process using `managed-container-v1`, set the service role
+to `game`. The image controls startup and readiness, with a five-minute wait
+for initial installation. Optional `catalog.creation.terms` declares an ID
+formed from the application ID, `@` and catalogue version, an HTTPS URL,
+a label and a notice. Creation, clone and retained recovery require a fresh
+selection of that ID. The package launcher must also check it before download.
 
 With `storage.privateInstance.requiredFiles`, the mounted root is 0750 and
 the writable data root moves to `content/`. The declared files must be present

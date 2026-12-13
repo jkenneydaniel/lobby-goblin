@@ -1,8 +1,40 @@
 {
   "overview": [
-    {"key":"services.0.ready","format":"health","label":"HTTP, worker & scheduler (combined)"},
-    {"key":"cpu","label":"CPU","format":"percent"},
-    {"key":"memory","label":"Memory","format":"bytes"}
+    {
+      "key": "services.0.ready",
+      "format": "health",
+      "label": "HTTP, worker & scheduler (combined)"
+    },
+    {
+      "key": "services.0.checks.web",
+      "label": "HTTP and SQLite",
+      "format": "health"
+    },
+    {
+      "key": "services.0.checks.worker",
+      "label": "Queue worker",
+      "format": "health"
+    },
+    {
+      "key": "services.0.checks.scheduler",
+      "label": "Scheduler",
+      "format": "health"
+    },
+    {
+      "key": "services.0.checks.completed",
+      "label": "Job completion",
+      "format": "health"
+    },
+    {
+      "key": "cpu",
+      "label": "CPU",
+      "format": "percent"
+    },
+    {
+      "key": "memory",
+      "label": "Memory",
+      "format": "bytes"
+    }
   ],
   "webProtocol": "http"
 }

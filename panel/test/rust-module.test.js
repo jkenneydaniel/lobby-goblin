@@ -22,11 +22,12 @@ import {selectedApplication} from '../applications/index.js';
 import {BackupRetention} from '../backup-retention.js';
 
 const image='ghcr.io/jkenneydaniel/rust-server:steam-lg.1@sha256:'+'a'.repeat(64),instance='b'.repeat(32),password='isolated_rust_password_123456789012345';
-async function fixture(t,{running=true,jobs=[]}={}){
+async function fixture(t,{running=true,jobs=[],installed=false}={}){
   const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'lobby-goblin-rust-test-')));t.after(()=>fs.rm(root,{recursive:true,force:true}));
   const env={RUST_INSTANCE_ID:instance,RUST_CONTAINER:`lobby-goblin-rust-${instance}`,RUST_IMAGE:image,RUST_HOST_DATA:path.join(root,'host-data'),
     RUST_DATA:path.join(root,'rust-data'),RUST_STATE_DIR:path.join(root,'rust-state'),RUST_BACKUPS_DIR:path.join(root,'rust-backups'),RUST_RCON_PASSWORD_FILE:path.join(root,'rcon-password'),
     AUTH_DIR:path.join(root,'auth'),CONTROLLER_TOKEN_FILE:path.join(root,'token'),RELEASE_CHECKS:'false',PANEL_HOSTS:'127.0.0.1'};
+  if(installed){env.RUST_INSTALL_ROOT=path.join(root,'game');env.RUST_DATA=path.join(root,'game/server');await fs.mkdir(env.RUST_INSTALL_ROOT);await fs.writeFile(path.join(env.RUST_INSTALL_ROOT,'RustDedicated'),'Fixture');}
   const config=rustConfiguration(env),identityRoot=path.join(config.data,config.identity),calls=[];
   await fs.mkdir(path.join(identityRoot,'cfg'),{recursive:true});await fs.mkdir(env.AUTH_DIR);
   for(const directory of [config.data,config.state,config.backups]){await fs.mkdir(directory,{recursive:true});await writeJSON(path.join(directory,'.lobby-goblin-rust.json'),{game:'rust',instance});}
@@ -55,14 +56,19 @@ async function fixture(t,{running=true,jobs=[]}={}){
     if(options.command==='playerlist')return JSON.stringify(players);
     assert.fail('Unexpected Rust command: '+options.command);
   };
-  const module={...rust,createController:ctx=>createRust(ctx,{rcon,readyTimeout:5,pollInterval:1})};
+  let game;
+  const module={...rust,createController:async ctx=>{
+    if(installed)ctx.stageMessage=async()=>{};
+    game=await createRust(ctx,{rcon,readyTimeout:5,pollInterval:1});
+    return game;
+  }};
   const controller=await startController(module,{env,docker,port:0,hostname:'127.0.0.1'});
   t.after(()=>new Promise(resolve=>{controller.closeAllConnections();controller.close(resolve);}));
   const origin=`http://127.0.0.1:${controller.address().port}`;
   const request=(route,body)=>fetch(origin+route,{method:body===undefined?'GET':'POST',headers:{authorization:'Bearer test-token','content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
   const submit=async(action,params={})=>{const result=await request('/jobs',{action,params});assert.equal(result.status,202,await result.clone().text());return result.json();};
   const settle=job=>waitForIdleJob(async()=>await(await request('/jobs')).json(),job.id);
-  return {root,env,config,identityRoot,info,calls,module,request,submit,settle,origin,failSave:value=>{failSave=value;},failStatus:value=>{failStatus=value;},players:value=>{players=value;}};
+  return {root,env,config,identityRoot,info,calls,module,game,request,submit,settle,origin,failSave:value=>{failSave=value;},failStatus:value=>{failStatus=value;},players:value=>{players=value;}};
 }
 
 test('Rust registry is explicit and configuration cannot inherit Factorio settings',()=>{
@@ -209,8 +215,10 @@ test('Rust web enforces viewer/admin and CSRF boundaries on the real proxy',{tim
   const origin=`http://127.0.0.1:${server.address().port}`;assert.match(await(await fetch(origin)).text(),/LOBBY GOBLIN/);assert.equal((await fetch(origin+'/map.js')).status,404);
   const login=async username=>{const response=await fetch(origin+'/api/login',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({username,password:`test-${username}-password`})});assert.equal(response.status,200);assert.match(response.headers.get('set-cookie'),/^rust_session=/);return {cookie:response.headers.get('set-cookie').split(';')[0],...await response.json()};};
   const viewer=await login('viewer'),admin=await login('admin');
-  for(const route of ['logs','settings','mods','plugin-config?name=Test.json','download?kind=backup&name=test.tar.gz'])assert.equal((await fetch(origin+'/api/'+route,{headers:{cookie:viewer.cookie}})).status,403);
+  for(const route of ['logs','settings','mods','mods?check=readiness','wipe-preview?mode=map','plugin-config?name=Test.json','download?kind=backup&name=test.tar.gz'])assert.equal((await fetch(origin+'/api/'+route,{headers:{cookie:viewer.cookie}})).status,403);
   assert.equal((await fetch(origin+'/api/players',{headers:{cookie:viewer.cookie}})).status,200);
+  const immediate=await fetch(origin+'/api/jobs',{method:'POST',headers:{origin,cookie:admin.cookie,'content-type':'application/json','x-csrf-token':admin.csrf},body:JSON.stringify({action:'wipe',params:{mode:'map',confirm:true}})});
+  assert.equal(immediate.status,409);
   const stop=(user,csrf)=>fetch(origin+'/api/jobs',{method:'POST',headers:{origin,cookie:user.cookie,'content-type':'application/json',...(csrf?{'x-csrf-token':user.csrf}:{})},body:JSON.stringify({action:'stop',params:{confirm:true}})});
   for(const user of [viewer,admin])assert.equal((await fetch(origin+'/api/mods-plan',{method:'POST',headers:{origin,cookie:user.cookie,'content-type':'application/json',...(user===viewer?{'x-csrf-token':user.csrf}:{})},body:JSON.stringify({framework:'oxide'})})).status,403);
   assert.equal((await stop(viewer,true)).status,403);assert.equal((await stop(admin,false)).status,403);const response=await stop(admin,true);assert.equal(response.status,202);assert.equal((await f.settle(await response.json())).state,'succeeded');
@@ -326,4 +334,23 @@ test('an early WebRCON reply cannot mark an initializing world ready or permit a
  const f=await fixture(t);f.info.State.Health.Status='starting';assert.equal((await(await f.request('/status')).json()).ready,false);
  const job=await f.settle(await f.submit('stop',{confirm:true}));assert.equal(job.state,'failed');assert.match(job.message,/finish startup/);assert.ok(!f.calls.some(([method,value])=>method==='POST'||value==='server.save'));
  f.info.State.Health.Status='healthy';assert.equal((await(await f.request('/status')).json()).ready,true);
+});
+
+test('the maintenance adapter uses a real verified Rust archive and keeps the reviewed map-only policy',async t=>{
+  const f=await fixture(t,{installed:true});
+  const preview=await f.request('/wipe-preview?mode=map');
+  assert.equal(preview.status,200,await preview.clone().text());
+  const policy=await f.game.maintenancePolicy();
+  const {params}=await policy.actions.wipe(await preview.json());
+  f.game.validateAction({action:'wipe',params},{scheduled:true});
+  let guarded=0;
+  await f.game.actions.wipe(params,{id:crypto.randomUUID(),actor:'maintenance window'},{guard:async()=>{guarded++;}});
+  assert.equal(guarded,1);
+  assert.equal(f.info.State.Running,true);
+  assert.equal(await fs.readFile(path.join(f.identityRoot,'player.blueprints.5.db'),'utf8'),'Blueprint fixture');
+  await assert.rejects(fs.stat(path.join(f.identityRoot,'proceduralmap.4000.123.1.sav')),{code:'ENOENT'});
+  const {backups}=await(await f.request('/backups')).json();
+  assert.equal(backups.length,1);
+  assert.equal(backups[0].validation.ok,true);
+  assert.match(backups[0].relative,/before-wipe\.tar\.gz$/);
 });

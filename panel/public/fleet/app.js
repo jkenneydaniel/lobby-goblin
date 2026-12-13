@@ -183,6 +183,8 @@ const creation = createServerDialog({
   api,
   getHosts: () => model.snapshot.hosts,
   getSnapshots: () => model.snapshot.snapshots,
+  refreshSnapshots: () =>
+    model.refresh({waitForStatus: false, visible: new Set()}),
   hostBusy: (id) => model.busy(id),
   routeFor: (id, route) => model.route(id, route),
   error,
@@ -268,11 +270,27 @@ function selectView(destination) {
     );
   return opened;
 }
-async function refresh() {
+async function refresh(poll = false) {
   if (!session || needsWelcome()) return;
   try {
-    await model.refresh();
-    await screenRouter.refresh({reason: 'poll'});
+    const visible = new Set();
+    if (poll && screenRouter.current === 'servers' && !document.hidden) {
+      for (const element of $('#servers').querySelectorAll('[data-sample]'))
+        if (!element.closest('[hidden]')) visible.add(element.dataset.sample);
+    }
+    await model.refresh(
+      poll
+        ? {
+            visible,
+            waitForStatus: false,
+            library:
+              screenRouter.current === 'library' || $('#create-dialog').open,
+          }
+        : {},
+    );
+    // Inventory screens already received the new snapshot via onChange.
+    if (!['servers', 'library'].includes(screenRouter.current))
+      await screenRouter.refresh({reason: 'poll'});
     if (session) error('');
   } catch (problem) {
     if (session) error(problem.message);
@@ -298,4 +316,16 @@ const auth = createFleetAuth({
   },
 });
 await auth.bootstrap();
-pollEvery(refresh, 5000);
+pollEvery(
+  () => refresh(true),
+  2500,
+  () =>
+    model.snapshot.active || model.tracking
+      ? 2500
+      : document.hidden
+        ? 30000
+        : 5000,
+);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) void refresh();
+});

@@ -102,6 +102,7 @@ export function routePermission(method, route, {module, action, kind} = {}) {
   const shared = {
     GET: {
       '/status': 'server.view',
+      '/metrics-history': 'server.view',
       '/capabilities': 'server.view',
       '/jobs': 'server.view',
       '/backups': 'backups.read',

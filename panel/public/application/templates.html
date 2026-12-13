@@ -15,8 +15,43 @@
       <div data-fields class="application-metrics"></div>
     </section>
     <section class="product-card overview-history" hidden>
-      <div class="overview-line"><h2>Performance</h2><small data-window></small></div>
+      <div class="overview-line">
+        <h2>Performance</h2>
+        <div class="history-ranges" role="group" aria-label="Performance range">
+          <button type="button" data-range="live" aria-pressed="true">Live</button>
+          <button type="button" data-range="1h" aria-pressed="false">1h</button>
+          <button type="button" data-range="24h" aria-pressed="false">24h</button>
+          <button type="button" data-range="7d" aria-pressed="false">7d</button>
+        </div>
+      </div>
+      <small data-window></small>
       <div data-trends class="application-metrics"></div>
+      <div class="history-tools">
+        <details data-events hidden>
+          <summary><span class="restart"></span> · <span class="failure"></span></summary>
+          <ul></ul>
+        </details>
+        <details data-readings hidden>
+          <summary>Readings</summary>
+          <div class="table-wrap" role="region" aria-label="Interval peaks" tabindex="0">
+            <table aria-label="Interval peaks"><thead><tr></tr></thead><tbody></tbody></table>
+          </div>
+        </details>
+        <details data-retention-settings hidden>
+          <summary>History settings</summary>
+          <form>
+            <label>Keep performance history
+              <select name="days">
+                <option value="0">Off</option>
+                <option value="1">24 hours</option>
+                <option value="7">7 days</option>
+              </select>
+            </label>
+            <button>Save retention</button>
+          </form>
+          <small>Applies to this server only. Live charts stay available.</small>
+        </details>
+      </div>
     </section>
     <div class="overview-details">
       <section class="product-card">
@@ -28,6 +63,32 @@
         <div data-health>Checking backups…</div>
       </section>
     </div>
+    <details class="product-card maintenance-window" data-maintenance hidden>
+      <summary>Scheduled maintenance</summary>
+      <p role="status" data-window-status>Checking maintenance…</p>
+      <div hidden data-window-current>
+        <p data-window-description></p>
+        <button type="button" data-window-cancel>Cancel maintenance</button>
+      </div>
+      <form hidden>
+        <p>Choose when maintenance may start in your local time (<span data-window-zone></span>). The window expires if the server remains busy.</p>
+        <fieldset>
+          <legend>One-time maintenance</legend>
+          <div class="window-fields">
+            <label>Action<select name="action"><option value="restart">Restart</option><option value="software-update">Upgrade software</option></select></label>
+            <label hidden>Target release<select name="version" required disabled></select></label>
+            <label>Start time<input name="startAt" type="datetime-local" required></label>
+            <label>Start window<select name="windowMinutes"><option value="15">15 minutes</option><option value="30" selected>30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option></select></label>
+            <label>Player warning<select name="countdown"><option value="0">No countdown</option><option value="60">1 minute</option><option value="300">5 minutes</option></select></label>
+          </div>
+          <p hidden data-window-upgrade>Upgrades include a verified backup and a restart.</p>
+          <label class="check-label"><input name="waitEmpty" type="checkbox">Wait until no players are online</label>
+          <label class="check-label"><input name="backup" type="checkbox">Create and verify a backup during the restart</label>
+          <button type="submit">Review window</button>
+        </fieldset>
+      </form>
+      <details hidden><summary>Previous maintenance</summary><ol></ol><a href="#operations">Review operations</a></details>
+    </details>
   </div>
 </template>
 <template id="resource">

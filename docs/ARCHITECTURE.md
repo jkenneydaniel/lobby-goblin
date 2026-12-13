@@ -1,6 +1,6 @@
 # Application packages and shared core
 
-Lobby Goblin has a shared web/controller core and registered Factorio, Rust,
+Lobby Goblin has a shared web/controller core and registered Factorio, Rust, Minecraft Java preview,
 Status Page and Laravel packages. Factorio remains the default for standalone installations.
 The opt-in [host manager](FLEET.md) provisions isolated instances of registered
 packages; it is a separate Compose project and never adopts an existing standalone
@@ -14,7 +14,10 @@ select the same standard browser host and ordinary screens from JSON declaration
 Rich capabilities use package-owned native HTML templates and scoped controllers.
 Application protocols and storage codecs remain reviewed backend adapters.
 The `managed-container-v1` provider supports one image-owned lifecycle,
-typed public configuration and bounded stopped-data snapshots. Status Page
+optional typed public configuration and bounded stopped-data snapshots.
+The [Minecraft Java preview](../panel/applications/minecraft-java/README.md)
+uses this provider with a game role, explicit per-release EULA acceptance and
+an image-owned Java status probe. Status Page
 runs a single process. The [Laravel starter](../panel/applications/laravel/README.md)
 coordinates Apache, queue work and scheduling inside one container and uses
 the private instance layout for key isolation. Independent containers, external
@@ -225,7 +228,24 @@ and operation/busy adapters rather than importing a game entry point.
 | `applications/rust/public/rust/mods-page.js` | Framework review, plugin controls/configuration and local review state |
 | `public/fleet/creation.js`, `public/fleet/host-settings.js` | Catalogue-driven creation and host-budget drafts, revision conflicts and reload/save behavior |
 
-Overview uses existing status polls for at most 61 observations over five
+The controller's `core/metrics-history.js` reuses normalized status reads and
+tries one idle probe per minute when management permits and no foreground
+status arrived in the preceding minute. It keeps independent peak readings
+for CPU, memory, player count and FPS where available. The private controller
+state file `metrics-history.json` holds at most 60 minute, 144 ten-minute
+and 168 hourly buckets, plus up to 128 timestamped markers from finished
+controller jobs. No player names, actors, job messages or commands are saved.
+Changed snapshots are written at most every five minutes, so a controller
+restart can lose recent readings. Confirmed retention changes write immediately.
+Invalid storage disables history without blocking server management.
+
+`public/application/performance.js` requests a historical range only when
+selected. A server-scoped `GET /metrics-history?range=1h|24h|7d` requires
+`server.view`. Administrator-only `POST /metrics-history` requires `days` (0, 1 or
+7), matching `previousDays` and `confirm: true`. See [server performance
+history](SETUP.md#server-performance-history) for operator controls.
+
+The Live view uses existing status polls for at most 61 observations over five
 minutes in the current tab. Only aggregate readings are retained. Losing the
 session or status clears these samples. The administrator progress request
 can include five recent job summaries from the loaded job list via `recent=1`.

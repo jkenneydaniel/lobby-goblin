@@ -1145,7 +1145,7 @@ test('a slow server does not block inventory, other statuses or the snapshot lib
   const state = await fleet(page);
   let resume;
   const gate = new Promise(resolve => {resume = resolve;});
-  await page.route('**/servers/' + state.local[0].id + '/api/status', async route => {
+  await page.route('**/servers/' + state.local[0].id + '/api/status*', async route => {
     await gate;
     await route.fulfill({json:{state:'exited'}});
   });
@@ -1182,4 +1182,62 @@ test('removal confirmation cannot submit after the selected host drops offline',
   await expect(dialog.getByRole('alert')).toContainText('busy or unavailable');
   await expect(dialog.getByLabel('Type the server name')).toHaveValue(state.remote[0].name);
   expect(writes).toBe(0);
+});
+
+test('fleet attention preserves focus, reports disconnected hosts and links to the right server across filters', async ({page}, info) => {
+  await page.clock.install();
+  const state = await fleet(page);
+  state.remote[0].id = state.local[0].id;
+  const path = '/hosts/' + remote + '/servers/' + state.remote[0].id + '/';
+  state.status[path + 'api/status'] = {
+    ready:true, running:true, memory:2*2**30,
+    attention:{backupFailed:true,backupOverdue:true,recoveryRequired:true},
+  };
+  await login(page, 'Preview', 'default');
+  const center = page.locator('.fleet-attention');
+  await center.locator('summary').click();
+  await expect(center).toContainText('Other factory <crew>');
+  const backup = center.getByRole('link',{name:/Review backups/});
+  await expect(backup).toHaveAttribute('href',path+'#backups');
+  await expect(center.getByRole('link',{name:/View readings/})).toHaveAttribute('href',path+'#overview');
+  await expect(center.getByRole('link',{name:/Review recovery/})).toHaveAttribute('href',path+'#operations');
+  expect(await page.evaluate(()=>globalThis.document.documentElement.scrollWidth<=globalThis.innerWidth)).toBe(true);
+  await page.screenshot({path:info.outputPath('fleet-attention.png'),fullPage:true});
+  await search(page).fill('Friday');
+  await backup.focus();
+  const before=state.reads;
+  await page.clock.fastForward(6000);
+  await expect.poll(()=>state.reads).toBeGreaterThan(before);
+  await expect(backup).toBeFocused();
+  state.hosts[1].connected=false;
+  await page.clock.fastForward(6000);
+  await expect(center).toContainText('Host unavailable');
+  await expect(backup).toHaveCount(0);
+  await expect(center.getByRole('link',{name:/Check connection/})).toHaveAttribute('href','#hosts');
+});
+
+test('fleet polling prioritizes filtered rows, slows in a hidden tab and refreshes on return', async ({page}) => {
+  await page.clock.install();
+  const state = await fleet(page);
+  const visibility = hidden => page.evaluate(value => {
+    Object.defineProperty(globalThis.document, 'hidden', {configurable:true, value});
+    globalThis.document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await login(page, 'Preview', 'default');
+  await statusCounts(page, {Ready:3});
+  await search(page).fill('Friday');
+  const path = '/servers/' + state.local[0].id + '/api/status';
+  state.statusReads.length = 0;
+  state.status[path] = {ready:false, running:false, state:'exited'};
+  await page.clock.fastForward(6000);
+  await statusCounts(page, {Stopped:1});
+  expect(state.statusReads).toEqual([path]);
+  const before = state.reads;
+  await visibility(true);
+  await page.clock.fastForward(15000);
+  expect(state.reads).toBe(before);
+  state.status[path] = {ready:true, running:true};
+  await visibility(false);
+  await statusCounts(page, {Ready:1});
+  expect(state.statusReads).toHaveLength(4);
 });

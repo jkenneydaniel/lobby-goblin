@@ -101,6 +101,19 @@ export function createUpdateWorkflow({
             throw Error(
               'The installed Factorio version is unavailable. Refresh the server status before changing software.',
             );
+          const mods = recover
+            ? null
+            : await ctx.request(
+                '/upgrade-mods?version=' + encodeURIComponent(version),
+              );
+          if (!ctx.isCurrent()) return;
+          if (
+            !recover &&
+            (mods?.version !== version || !Number.isInteger(mods.checked))
+          )
+            throw Error(
+              'Mod compatibility could not be checked. Refresh and try again.',
+            );
           const older = !recover && compareVersions(version, current) < 0;
           if (
             await ctx.confirm(
@@ -112,6 +125,8 @@ export function createUpdateWorkflow({
                 : (older
                     ? 'This is an older release. Worlds saved by a newer version may not load. Recovery restores the pre-change software and data together. '
                     : '') +
+                    mods.checked +
+                    ' enabled mods checked against the target version and dependencies. Runtime behavior still needs testing. ' +
                     'Stop Factorio, create a backup, install the checksum-verified release and check startup. Players disconnect; clients and mods must match. The server returns to its previous running or stopped state.',
               recover ? 'Restore previous release' : 'Install software',
             )

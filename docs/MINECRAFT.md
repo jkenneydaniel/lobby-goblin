@@ -2,8 +2,16 @@
 
 Product requirement, 2026-11-03: support **Java and Bedrock**, including mods and
 Add-Ons appropriate to each. Native editions and optional cross-edition bridging
-have separate qualification requirements. No Minecraft hosting option is
-registered today.
+have separate qualification requirements.
+
+## Vanilla Java 26.4 preview
+
+The registered [Minecraft Java package](../panel/applications/minecraft-java/README.md)
+runs through the standard managed-container provider. It adds a version-specific
+administrator agreement, a pinned Java launcher, in-game TCP status verification,
+persistent world data and stopped-world backup, cloning and retained recovery.
+Image publication and an owner-authorized player, save and recovery trial
+are still required. Bedrock and executable content remain planned.
 
 ## Approved Java fixture slice
 
@@ -21,26 +29,19 @@ and preparation contracts; different bytes cannot replace an earlier plan.
 This does not establish actual Mojang JSON compatibility, wire parsing, publisher
 authentication or transfer/TLS behaviour.
 
-The production registry, SteamCMD dispatcher and managed-definition credential
-whitelist remain closed to Minecraft. The management Dockerfile does not copy
-the development-only prototype directory. There is no downloader, image recipe,
-real broker adapter or MSMP/TLS transport. Intent validation does not prove Docker
-resource isolation; checksum staging does not prove a runnable JAR. No game binary
-or EULA acceptance is involved.
-
-This is an initial Phase A slice. Synthetic archive/clone and shared
-permission/browser conformance remain follow-up work. Native software/JRE/image
-pins, bundler-cache layout, management authentication and world/client acceptance
-are unverified. This Java slice does not implement Bedrock or content activation.
+The production registry contains the vanilla package only. The prototype has
+no production route, worker dispatch or credential binding. Its synthetic tests
+do not establish native compatibility or player login. The management image
+excludes the prototype directory.
 
 ## Edition and content tracks
 
-All hosting/content tracks below are **planned**. Each needs its own tested
+Only vanilla Java has a registered preview. Each needs its own tested
 version tuple; choosing a candidate does not establish latest-version support.
 
 | Track | Compatibility and execution boundary | Qualification order |
 | --- | --- | --- |
-| Java vanilla | Exact server artifact, Java/JRE image and game/client version; game-aware readiness, save/stop and recovery | First native Java baseline after fixture/native prerequisites |
+| Java vanilla | Exact server artifact, Java/JRE image and game/client version; game-aware readiness, save/stop and recovery | Preview pending native client and persistence qualification |
 | Fabric mods | Match Minecraft, loader, Fabric API where needed, dependencies and client/server requirements; executable JVM code | First mod-loader candidate. [Fabric guide](https://docs.fabricmc.net/players/installing-mods) |
 | NeoForge / Forge | Distinct loader families, installers and dependencies; version-specific Java runtime | Independent profiles. [NeoForge](https://docs.neoforged.net/user/docs/server/), [Forge](https://docs.minecraftforge.net/en/latest/gettingstarted/) |
 | Quilt | Fabric compatibility has exceptions; QSL was discontinued in December 2025, with older artifacts retained | Later demonstrated tuples. [Official FAQ](https://quiltmc.org/en/about/faq/) |

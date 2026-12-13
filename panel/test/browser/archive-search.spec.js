@@ -42,6 +42,7 @@ async function fixture(
   validations = null,
   health = undefined,
   extra = [],
+  restoreRecovery = null,
 ) {
   await page.clock.install();
   const state = {
@@ -54,6 +55,7 @@ async function fixture(
     validations,
     health,
   };
+  await page.route('**/api/restore-preview?*',route=>route.fulfill({json:{name:new URL(route.request().url()).searchParams.get('name'),world:'Copper.zip',current:'Iron.zip',version:'2.0.77',running:true,configuration:2,worlds:1,bytes:1000,free:100000,mods:['trains.zip'],review:'a'.repeat(64)}}));
   await page.route('**/api/backups', async (route) => {
     state.reads++;
     const response = await route.fetch(),
@@ -61,6 +63,7 @@ async function fixture(
     await route.fulfill({
       json: {
         ...value,
+        restoreRecovery,
         backups: state.empty
           ? []
           : [
@@ -368,10 +371,17 @@ for (const game of ['factorio', 'rust'])
         await expect(page.getByRole('dialog')).toContainText(
           'Restore this backup',
         );
+        await expect(page.getByRole('dialog')).toContainText('Copper.zip');
+        await expect(page.getByRole('dialog')).toContainText('trains.zip');
+        await page.screenshot({path:info.outputPath('restore-preview.png')});
         await page
           .getByRole('dialog')
           .getByRole('button', {name: 'Cancel', exact: true})
           .click();
+        expect(state.submitted).toHaveLength(1);
+        await rows(page).getByRole('button',{name:'Test load',exact:true}).click();
+        await expect(page.getByRole('dialog')).toContainText('offline worker');
+        await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
         expect(state.submitted).toHaveLength(1);
       }
       expect(
@@ -781,7 +791,7 @@ test('archive pages stay bounded and local search includes archives on later pag
   await expect(rows(page)).toHaveCount(20);
   await page.screenshot({path: info.outputPath('compact-backups.png')});
   await health.click();
-  await expect(page.locator('.backup-health-details')).toHaveAttribute('open', '');
+  await expect(page.locator('[data-backup-health] details').filter({has: health})).toHaveAttribute('open', '');
   await health.click();
   await pages.getByRole('button', {name: 'Next'}).click();
   await expect(pages.getByRole('status')).toHaveText('Showing 21–40 of 44');
@@ -796,4 +806,41 @@ test('archive pages stay bounded and local search includes archives on later pag
   await expect(pages.getByRole('status')).toHaveText('Showing 1–20 of 44');
   expect(state.reads).toBe(1);
   expect(state.submitted).toEqual([]);
+});
+
+test('admins compare two scoped archives without starting a job or exposing markup',async({page},info)=>{
+  const reads=[];
+  await page.route('**/api/compare-backups?*',route=>{
+    const url=new URL(route.request().url());
+    reads.push([url.pathname,url.searchParams.get('from'),url.searchParams.get('to')]);
+    return route.fulfill({json:{previous:'world.zip',current:'next.zip',total:1,rows:[{file:'mods/<test>.zip',change:'Added'}]}});
+  });
+  const state=await fixture(page,'factorio');
+  await page.getByText('Compare saves and mods').click();
+  const compare=page.getByRole('button',{name:'Compare archives'});
+  await compare.click();
+  await expect(page.getByText('Added · mods/<test>.zip')).toBeVisible();
+  await expect(page.getByText('Active world · world.zip → next.zip')).toBeVisible();
+  expect(reads).toEqual([[scope+'/api/compare-backups','alpha-failed.zip',exactName]]);
+  expect(state.submitted).toEqual([]);
+  await page.screenshot({path:info.outputPath('compare.png'),fullPage:true});
+  await page.getByLabel('From archive').selectOption(exactName);
+  await expect(compare).toBeDisabled();
+  await expect(page.getByText('Added · mods/<test>.zip')).toHaveCount(0);
+});
+
+test('interrupted restore blocks replacement and binds recovery to the retained plan', async ({page}) => {
+  const id = '0f38108d-e449-4cb6-8241-2f61cfd97cba';
+  const state = await fixture(page, 'factorio', 'admin', null, undefined, [], {id, name: exactName, running:false});
+  await expect(page.locator('[data-backup-health]')).toContainText('Operations');
+  await expect(page.locator('[data-backup-restore]').first()).toBeDisabled();
+  await expect(page.locator('[data-test-restore]').first()).toBeDisabled();
+  await page.getByRole('button',{name:'Review recovery'}).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText(exactName);
+  await expect(dialog).toContainText('remain stopped');
+  expect(state.submitted).toEqual([]);
+  await dialog.getByRole('button',{name:'Recover previous data'}).click();
+  await expect.poll(()=>state.submitted.length).toBe(1);
+  expect(state.submitted[0].body).toMatchObject({action:'restore',params:{name:exactName, confirm:true, rollback:id}});
 });
