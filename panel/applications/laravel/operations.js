@@ -375,6 +375,11 @@ export const laravelTools = {
   },
   create,
   checks: (info) => laravelProbe(info)?.checks,
+  // Only the reviewed lg.1 predecessor predates structured health reports.
+  dockerHealthOnly(info, policy) {
+    const image = imageMatch(policy, info.Config?.Image);
+    return !!image && this.previousImages(policy).includes(image[0]);
+  },
   // Revision 1 and 2 use the same data layout and SQLite schema. Retire this
   // exception when lg.1 is no longer a supported retained recovery source.
   predecessors: [

@@ -280,14 +280,16 @@ export function createContainerApplication(definition, tools) {
           const inspect = async () => {
             const info = await ctx.host.info();
             const running = info.State?.Running === true;
-            const checks = tools?.checks?.(info);
+            const requireChecks = !!tools?.checks && !tools.dockerHealthOnly?.(info, policy);
+            const checks = requireChecks ? tools.checks(info) : undefined;
             return {
               running,
               ready:
                 running &&
                 info.State.Health?.Status === 'healthy' &&
-                (!checks ||
-                  Object.values(checks).every((value) => value === true)),
+                (!requireChecks ||
+                  (!!checks && Object.keys(checks).length > 0 &&
+                    Object.values(checks).every((value) => value === true))),
               ...(checks ? {checks} : {}),
               error:
                 running && !info.State.Health

@@ -59,8 +59,20 @@ export async function containerFixture(
   const docker = async (method, route) => {
     calls.push({method, route});
     if (unavailable) throw Error('Fixture engine is unavailable.');
-    if (route.endsWith('/json'))
-      return {Config: {Image: module.imagePolicy.defaultImage}, State: {Running: running, Health: {Status: health}}};
+    if (route.endsWith('/json')) {
+      const State = {Running: running, Health: {Status: health}};
+      if (application === 'laravel' && running) {
+        State.StartedAt = new Date(Date.now() - 10000).toISOString();
+        State.Health.Log = [{
+          End: new Date().toISOString(),
+          Output: JSON.stringify({
+            version: 1, boot: 'a'.repeat(32),
+            checks: {web: true, worker: true, scheduler: true, completed: true},
+          }),
+        }];
+      }
+      return {Config: {Image: module.imagePolicy.defaultImage}, State};
+    }
     if (route.endsWith('/start')) {
       running = true;
       return null;

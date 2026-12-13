@@ -124,6 +124,36 @@ test('Laravel projects only fresh role checks and strictly filtered failure meta
   }
 });
 
+test('healthy Docker status requires fresh role checks except on the reviewed legacy image', async (t) => {
+  const {ctl, host} = await fixture(t);
+  const report = {checks: {...checks, scheduler: true}};
+  const info = probe(report);
+  host.info = async () => info;
+  info.State.Health.Status = 'healthy';
+  assert.equal((await ctl.status()).ready, true);
+  const log = info.State.Health.Log[0];
+  for (const sample of [
+    [],
+    [{...log, Output: 'malformed'}],
+    probe(report, Date.now() - 16000).State.Health.Log,
+    probe({checks: {web: true}}).State.Health.Log,
+  ]) {
+    info.State.Health.Log = sample;
+    const status = await ctl.status();
+    assert.equal(status.ready, false);
+    assert.equal(status.services[0].checks, undefined);
+  }
+  for (const Image of [previous, previous + '@sha256:' + 'b'.repeat(64)]) {
+    info.Config.Image = Image;
+    assert.equal((await ctl.status()).ready, true);
+  }
+  info.State.Health.Status = 'unhealthy';
+  assert.equal((await ctl.status()).ready, false);
+  info.State.Health.Status = 'healthy';
+  info.Config.Image = previous + '@invalid';
+  assert.equal((await ctl.status()).ready, false);
+});
+
 test('Laravel admin actions are confirmed, write-only and restricted to a stopped reviewed image', async (t) => {
   const {ctl, read, host, root, key} = await fixture(t);
   for (const route of ['deployment', 'environment', 'failures']) {
