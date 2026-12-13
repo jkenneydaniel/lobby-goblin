@@ -75,6 +75,30 @@ credentials. A missing upstream archive or failed checksum leaves provisioning
 stopped with its data retained. General backup restore refuses a mismatched
 software release rather than silently converting or downgrading the world.
 
+## Check a version change
+
+The runtime version picker and standalone image upgrade review check the
+installed mod ZIP metadata locally. Enabled mods must declare the target
+Factorio major and minor version. Required dependencies, enabled optional
+dependencies and conflicts are checked against installed versions and the
+target version of built-in mods. Missing enabled mods, unsupported inventory
+layouts and unreadable metadata block the change. Resolve them in **Mods**
+before retrying. The controller repeats the check at install time.
+
+Metadata cannot predict script behavior or whether a particular world will
+load. To rehearse a change on a managed runtime server, publish a snapshot,
+then [create a stopped copy](FLEET.md#snapshot-library-on-each-host). Confirm
+the copy's name and ports, start it once to install the recorded release, and
+test the upgrade there. A bundled-image snapshot keeps its original delivery
+mode. The source world stays independent.
+
+Administrators can expand **Compare saves and mods** on **Backups** when two
+archives are available. Choose the earlier and later archive to see the active
+world recorded in each and the added, removed or changed save ZIPs and mod
+files. Comparison reads up to 128 MiB per archive and per file, compares
+SHA-256 digests and shows the first 100 differences. It excludes server
+configuration. Run backup verification separately before relying on a restore.
+
 ## Preview and world helpers
 
 World generation, terrain previews, copied-world settings export and saved-map
@@ -86,6 +110,12 @@ receive no mount of server data, controller records or credentials. The broker
 admits only an overlay inside that same helper workspace. Preview and settings
 caches include the exact software identity, so changing versions cannot reuse
 results from the previous binary.
+
+World previews show time waiting and rendering separately and identify
+cached results. Completed creation jobs report generation and preview time.
+Open **Snapshot processing** on Map to see preparation, isolated worker and
+validation time for that snapshot. This excludes waiting and delivery to your
+browser. Older exports may have no matching timing information.
 
 ## Local build and acceptance
 

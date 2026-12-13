@@ -3,6 +3,10 @@ import {assert} from '../common.js';
 import {validateApplicationModule} from '../core/application-module.js';
 import {createContainerApplication} from '../core/container-application.js';
 
+import {laravelTools} from './laravel/operations.js';
+
+// Only built-in packages can extend the shared container controller.
+const containerTools = new Map([['laravel', laravelTools]]);
 const modules = new Map();
 for (const definition of registeredDefinitions()) {
   // The profile is checked installed data. Generic packages need no executable
@@ -10,7 +14,7 @@ for (const definition of registeredDefinitions()) {
   const adapter = definition.services.every(
     (service) => service.profile === 'managed-container-v1',
   )
-    ? createContainerApplication(definition)
+    ? createContainerApplication(definition, containerTools.get(definition.id))
     : (await import('./' + definition.id + '/index.js')).default;
   const module = {...adapter, fleet: fleetFor(definition.id)};
   validateApplicationModule(module);

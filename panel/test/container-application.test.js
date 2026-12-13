@@ -30,30 +30,7 @@ async function exerciseContainer(t, application) {
   });
   assert.deepEqual(f.module.web.assets, {});
   assert.equal(f.module.web.publicRoot, undefined);
-  const base = 'http://127.0.0.1:' + f.controller.address().port;
-  const request = async (route, body) => {
-    const response = await fetch(base + route, {
-      method: body ? 'POST' : 'GET',
-      headers: {
-        authorization: 'Bearer test-controller-token',
-        'content-type': 'application/json',
-      },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    return {status: response.status, value: await response.json()};
-  };
-  const job = async (action, params = {}) => {
-    const queued = await request('/jobs', {action, params});
-    assert.equal(queued.status, 202, JSON.stringify(queued.value));
-    for (let n = 0; n < 100; n++) {
-      const state = (await request('/jobs')).value;
-      const result = state.jobs.find((item) => item.id === queued.value.id);
-      if (['succeeded', 'failed'].includes(result.state) && !state.active)
-        return result;
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    assert.fail('Job did not settle.');
-  };
+  const {request, job} = f;
   const settings = (await request('/settings')).value;
   assert.equal(
     (
@@ -106,6 +83,19 @@ async function exerciseContainer(t, application) {
     await fs.link(path.join(f.instance, 'data/instance.key'), alias);
     assert.equal((await job('backup')).state, 'failed', 'Private key alias');
     await fs.unlink(alias);
+    const beforeRotation = await key(f.instance);
+    assert.equal((await job('rotate-key', {confirm: true})).state, 'succeeded');
+    assert.notDeepEqual(beforeRotation, await key(f.instance));
+    const origin = 'https://demo.example.org';
+    assert.equal(
+      (await job('site-origin', {origin, confirm: true})).state,
+      'succeeded',
+    );
+    assert.ok(
+      JSON.stringify((await request('/laravel/environment')).value).includes(
+        origin,
+      ),
+    );
   }
   await fs.mkdir(path.join(f.instance, data, 'nested'));
   await fs.writeFile(
@@ -147,6 +137,9 @@ async function exerciseContainer(t, application) {
   if (application === 'laravel') {
     const original = await key(f.instance);
     assert.ok(!original.equals(await key(clone)));
+    await assert.rejects(fs.stat(path.join(clone, 'data/origin.json')), {
+      code: 'ENOENT',
+    });
     assert.ok(!(await fs.readFile(archive)).includes(original));
     assert.equal(
       await fs.readFile(path.join(clone, data, 'database.sqlite'), 'utf8'),
@@ -185,7 +178,7 @@ async function exerciseContainer(t, application) {
       hash: published.manifestSha256,
       data: path.join(root, 'bad'),
       game: application,
-      image: image.replace('lg.1', 'lg.2'),
+      image: image.replace(/lg\.\d+$/, 'lg.99'),
       module: f.module,
     }),
     /compatible/,

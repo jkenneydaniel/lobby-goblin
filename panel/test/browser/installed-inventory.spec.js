@@ -2,12 +2,11 @@ import {test as base, expect} from '@playwright/test';
 import {origins} from './playwright.config.js';
 import {trackPageRoutes} from './route-drain.js';
 
-const origin = origins.modLibrary;
 const test = base.extend({page: async ({page}, use) => {
   const routes = trackPageRoutes(page), errors = [], external = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.context().route('**/*', route => {
-    if (new URL(route.request().url()).origin === origin) return route.continue();
+    if (new URL(route.request().url()).origin === origins.modLibrary) return route.continue();
     external.push(route.request().url());
     return route.abort();
   });
@@ -63,7 +62,7 @@ for (const game of ['factorio','rust']) test(`${game} installed inventory is a l
     if(failure && tab==='installed') return route.fulfill({status:503,json:{error:'Synthetic inventory read failed'}});
     await route.fulfill({json:{game,scope:game==='rust'?'oxide':'factorio',version:game==='rust'?'2.0.7830':'2.0.77',source:'Synthetic catalogue',tab,items:tab==='installed'&&!empty?samples:[],page:1,pages:1,running:true,hotAvailable:game==='rust',recoveryRequired:true,account:{connected:true,token:'PRIVATE'},policy:'PRIVATE',note:'PRIVATE',hostId:'PRIVATE'}});
   });
-  await page.goto(origin+prefix+'/#mods');
+  await page.goto(origins.modLibrary+prefix+'/#mods');
   await expect(page.locator('.ml-status')).toContainText('Synthetic catalogue');
   await expect(download(page)).toBeHidden();
   await page.getByRole('tab',{name:'Installed',exact:true}).click();
@@ -113,7 +112,7 @@ for (const game of ['factorio','rust']) test(`${game} installed inventory is a l
 test('mount request ownership fences out-of-order, disposal and equal IDs across contexts',async ({page})=>{
   const prefix = '/servers/'+'a'.repeat(32);
   await page.route('**/inventory-harness',route=>route.fulfill({contentType:'text/html',body:'<main id="fixture"></main>'}));
-  await page.goto(origin+prefix+'/inventory-harness');
+  await page.goto(origins.modLibrary+prefix+'/inventory-harness');
   await page.evaluate(async prefix=>{
     const {mountModLibrary}=await import(prefix+'/mod-library.js');
     const root=globalThis.document.querySelector('#fixture');
@@ -151,7 +150,7 @@ test('mount request ownership fences out-of-order, disposal and equal IDs across
 test('replacement inventory controls stay owned after old dispose and post-disposal refresh',async ({page})=>{
   const prefix='/servers/'+'a'.repeat(32);
   await page.route('**/inventory-harness',route=>route.fulfill({contentType:'text/html',body:'<main id="fixture"></main>'}));
-  await page.goto(origin+prefix+'/inventory-harness');
+  await page.goto(origins.modLibrary+prefix+'/inventory-harness');
   await page.evaluate(async prefix=>{
     const {mountModLibrary}=await import(prefix+'/mod-library.js');
     const root=globalThis.document.querySelector('#fixture');
@@ -190,7 +189,7 @@ for(const game of ['factorio','rust']) for(const granted of [false,true]) test(`
   const prefix='/servers/'+(game==='factorio'?'a':'b').repeat(32);
   let signedOut=false;
   await page.route('**/api/session',route=>route.fulfill(signedOut?{status:401,json:{error:'Synthetic session ended'}}:{json:{username:'Assigned',role:'member',csrf:'fixture',permissions:granted?['server.view','mods.manage','application.rust.plugins.manage']:['server.view'],allowedActions:granted?['mod-library-install','mod-library-recover']:[],onboarding:{completed:true}}}));
-  await page.goto(origin+prefix+'/#mods');
+  await page.goto(origins.modLibrary+prefix+'/#mods');
   await expect(page.locator('.product-shell')).toBeVisible();
   if(granted) {
     await expect(page.locator('.ml-status')).toContainText(game==='factorio'?'Factorio Mod Portal':'uMod');

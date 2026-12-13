@@ -514,7 +514,11 @@ export function createApplicationComponents({
             );
             row.querySelector('[data-control]').replaceWith(input);
             const help = row.querySelector('[data-help]');
-            if (field.help) help.textContent = field.help;
+            const comparison = settings.startComparison?.[field.key];
+            if (field.help || comparison)
+              help.textContent = [field.help, comparison]
+                .filter(Boolean)
+                .join(' ');
             else help.remove();
             container.append(row);
           }
@@ -631,7 +635,9 @@ export function createApplicationComponents({
                     notify,
                     interruption: contract.backup.interruption,
                     description: options.description,
+                    compare: !!contract.routes?.['/compare-backups'],
                     restore: options.restore === true,
+                    testRestore: !!contract.actions['test-restore'],
                   });
             await workflow.load();
           },

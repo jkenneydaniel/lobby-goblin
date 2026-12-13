@@ -108,6 +108,33 @@ assert.match(
     : /All systems operational/,
 );
 assert.match(first.image, /@sha256:[a-f0-9]{64}$/);
+if (application === 'laravel') {
+  assert.deepEqual(
+    (await manager.request(first, '/services')).services[0].checks,
+    {web: true, worker: true, scheduler: true, completed: true},
+  );
+  const uuid = 'deadbeef-1111-2222-3333-444444444444';
+  // The fixture contains no serialized PHP command. Dispatching the
+  // original payload instead of a fresh Tick would fail the worker.
+  execFileSync('docker', [
+    'exec',
+    first.container,
+    'php',
+    '-r',
+    `$db=new PDO('sqlite:/data/content/database.sqlite');
+     $q=$db->prepare("INSERT INTO failed_jobs (uuid,connection,queue,payload,exception) VALUES (?, 'database', 'default', ?, 'fixture-exception')");
+     $q->execute(['${uuid}',json_encode(['displayName'=>'App\\Tick','payload'=>'fixture-private'])]);`,
+  ]);
+  const failures = () => manager.request(first, '/laravel/failures');
+  await until(async () =>
+    (await failures()).failed.some((row) => row.uuid === uuid),
+  );
+  assert.doesNotMatch(JSON.stringify(await failures()), /fixture-/);
+  await child(first, 'retry-tick', {uuid, confirm: true});
+  const result = await failures();
+  assert.equal(result.available, true);
+  assert.deepEqual(result.failed, []);
+}
 execFileSync('docker', [
   'exec',
   first.container,
@@ -124,6 +151,15 @@ execFileSync('docker', [
       ]),
 ]);
 await child(first, 'stop', {confirm: true});
+if (application === 'laravel') {
+  const preview = await manager.request(first, '/laravel/deployment');
+  assert.match(JSON.stringify(preview), /schema 1 → 1/);
+  await child(first, 'rotate-key', {confirm: true});
+  await child(first, 'site-origin', {
+    origin: 'https://starter.example.test',
+    confirm: true,
+  });
+}
 const settings = await manager.request(first, '/settings');
 await child(first, 'save-settings', {
   revision: settings.revision,
@@ -133,6 +169,12 @@ await child(first, 'save-settings', {
   },
 });
 await child(first, 'start');
+if (application === 'laravel')
+  assert.ok(
+    (await (await fetch(`http://${first.container}:8080/`)).text()).includes(
+      '<link rel="canonical" href="https://starter.example.test/">',
+    ),
+  );
 assert.match(
   await (await fetch(`http://${first.container}:8080/`)).text(),
   /Persisted through backup/,
@@ -212,6 +254,10 @@ assert.match(
     : /Status page ready/,
 );
 if (application === 'laravel') {
+  const environment = async (item) =>
+    JSON.stringify(await manager.request(item, '/laravel/environment'));
+  assert.match(await environment(first), /starter\.example\.test/);
+  assert.doesNotMatch(await environment(second), /starter\.example\.test/);
   const ticks = async (item) => {
     const html = await (await fetch(`http://${item.container}:8080/`)).text();
     return Number(html.match(/&middot; (\d+)/)?.[1]);
@@ -234,6 +280,8 @@ if (application === 'laravel') {
   );
   for (const file of [
     'instance.key',
+    'origin.json',
+    'retry.json',
     'instance/instance.key',
     'composer.json',
     'database/database.sqlite',

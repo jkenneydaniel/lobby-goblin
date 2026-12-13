@@ -1,5 +1,7 @@
+import {createBackupComparison} from './compare-backups.js';
+import {assertUpgradeMods} from './upgrade-mods.js';
 import {RuntimeUpdates,restoreRuntimeBackup} from './runtime-update.js';
-import {releaseKey} from './runtime.js';
+import {factorioRestore} from './restore.js';
 import {runtimeHelper, runtimeIdentity, installedRuntime, runtimeSoftware, runtimeServer, softwareIdentity} from './runtime.js';
 import {createFactorioModLibrary} from './mod-library.js';
 import {modLibraryRoutes,validateLibraryAction} from '../../core/mod-library.js';
@@ -7,11 +9,11 @@ import {helperWorkspace,readScopedFile,readScopedJSON,removeHelperWorkspace,remo
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import {rcon as query,statusCommands,gameContainerRoute as containerRoute} from './transport.js';
+import {rcon as query,maintenanceReady,statusCommands,gameContainerRoute as containerRoute} from './transport.js';
 import {listFiles} from '../../core/files.js';
 import {StatusCache} from './status-metadata.js';
-import {assert,HttpError,sleep,stamp,readJSON,writeJSON,json,readBody,requestJSON,safeName,existingFile,inside,redact} from '../../common.js';
-import {zipEntries} from '../../core/archive.js';
+import {assert,HttpError,sleep,stamp,readJSON,writeJSON,json,readBody,requestJSON,safeName,existingFile,redact} from '../../common.js';
+
 import {validateWorld} from './world-archive.js';
 import {validateBackup} from './backup.js';
 import {exportMap} from './map-export.js';
@@ -29,6 +31,7 @@ const {data,state,backups,container,library,backupDir}=ctx.config;
 const {host,docker}=ctx;const info=host.info,control=host.control;
 const rcon=(command,name=container)=>query(command,name,docker);
 const gameContainerRoute=name=>containerRoute(name,ctx.env.FACTORIO_PLATFORM||'linux/amd64');
+const compareBackups=createBackupComparison(backupDir);
 const backup=(...args)=>ctx.backups.create(...args);
 const stageMessage=(...args)=>ctx.stageMessage(...args);
 const saves=path.join(data,'saves'),settingsFile=path.join(data,'config/server-settings.json');
@@ -110,42 +113,24 @@ async function switchWorld(params,job){
     return `Now running ${path.basename(name,'.zip')}. Previous world backed up as ${backupName}.`;
   }catch(error){
     if(moved){
-      await control('stop').catch(()=>{});
+      if((await info()).State.Running)await control('stop');
+      assert((await info()).State.Running===false,'The replacement world could not be stopped. Review the backup before continuing.',409);
       const failed=path.join(library,`failed-switch-${stamp()}`);await fs.mkdir(failed,{recursive:true});
       for(const entry of await fs.readdir(saves,{withFileTypes:true}))if(entry.isFile()&&entry.name.endsWith('.zip'))await fs.rename(path.join(saves,entry.name),path.join(failed,entry.name));
       for(const entry of await fs.readdir(archive))await fs.copyFile(path.join(archive,entry),path.join(saves,entry));
       if(oldCurrent)await fs.utimes(path.join(saves,oldCurrent),new Date(),new Date()).catch(()=>{});
     }
-    if(wasRunning)await control('start').catch(()=>{});
+    if(wasRunning){await control('start');await ready();}
     throw Object.assign(new HttpError(409,'World switch failed. The previous saves were restored.'),{cause:error});
   }
 }
-async function restoreBackup(params,job){
-  assert(params.confirm===true,'Confirm the backup restore first.');
-  const file=await existingFile(backupDir,params.name),entries=zipEntries(await fs.readFile(file));
-  validateBackup(await fs.readFile(file));
-  assert(entries.some(e=>e.name.startsWith('saves/')&&e.name.endsWith('.zip')),'Backup has no world saves.');
-  for(const entry of entries)assert(entry.name==='panel-manifest.json'||/^(saves|config|mods)\//.test(entry.name),'Unexpected file in backup.');
-  // Validate and inflate everything before touching the live server.
-  const extracted=entries.filter(e=>!e.name.endsWith('/')).map(e=>({name:e.name,data:e.read()}));
-  const manifestEntry=extracted.find(e=>e.name==='panel-manifest.json');
-  const manifest=manifestEntry?JSON.parse(manifestEntry.data):{};
-  const currentSoftware=await installedRuntime(data,await info());assert(!currentSoftware&&!manifest.software||currentSoftware&&manifest.software&&releaseKey(currentSoftware)===releaseKey(manifest.software),'Restore requires the backup’s matching Factorio release. Use software recovery for the recorded pre-update backup.',409);
-  const wasRunning=(await info()).State.Running,archive=path.join(backups,`panel-before-restore-${stamp()}`);const moved=[];
-  await stageMessage(job,'Saving the current state before restoring…');if(livePlayers.config.enabled)await livePlayers.configure({enabled:false},'Backup restore');if(wasRunning)await control('stop');
-  try{
-    await backup('before-backup-restore',{save:false});await fs.mkdir(archive,{recursive:true});
-    for(const subdir of ['saves','config','mods']){await fs.rename(path.join(data,subdir),path.join(archive,subdir));moved.push(subdir);await fs.mkdir(path.join(data,subdir));}
-    for(const entry of extracted)if(entry.name!=='panel-manifest.json'){
-      const target=inside(data,entry.name);await fs.mkdir(path.dirname(target),{recursive:true});await fs.writeFile(target,entry.data);
-    }
-    if(manifest.activeSave)await fs.utimes(inside(saves,manifest.activeSave),new Date(),new Date());
-    await control('start');await ready();return 'Backup restored. The previous state is preserved in the backup library.';
-  }catch(error){
-    if(moved.length){await control('stop').catch(()=>{});const failed=path.join(backups,`panel-failed-restore-${stamp()}`);await fs.mkdir(failed,{recursive:true});
-      for(const subdir of moved){if(await fs.stat(path.join(data,subdir)).catch(()=>null))await fs.rename(path.join(data,subdir),path.join(failed,subdir));await fs.rename(path.join(archive,subdir),path.join(data,subdir));}}
-    if(wasRunning)await control('start').catch(()=>{});throw Object.assign(new HttpError(409,'Restore failed; previous data was recovered.'),{cause:error});
-  }
+const restores=factorioRestore({data,state,backupDir,info,control,backup,ready,activeSave,stageMessage,
+  async prepare(){if(livePlayers.config.enabled)await livePlayers.configure({enabled:false},'Backup restore');}
+});
+async function trialRestore(params,job){
+  const {preview,entries}=await restores.review(params.name);
+  assert(params.confirm===true&&params.review===preview.review,'Review the current archive before testing.',409);
+  return exportMap({data,state,env:ctx.env,server:await info(),source:preview.world,save:false,job,stageMessage,trial:entries},{docker,gameContainerRoute});
 }
 const EXPORT_LUA='/silent-command local original = helpers.parse_map_exchange_string(game.get_map_exchange_string()); local difficulty = original.map_settings.difficulty_settings; original.map_settings.difficulty_settings = nil; local function plain(template,live) local out = {}; for key,value in pairs(template) do if type(value) == "table" then out[key] = plain(value,live[key]) else out[key] = live[key] end end; return out end; local settings = plain(original.map_settings,game.map_settings); settings.difficulty_settings = plain(difficulty,game.difficulty_settings); helpers.write_file("export-settings.json",helpers.table_to_json({map_gen_settings=game.surfaces["nauvis"].map_gen_settings,map_settings=settings})); rcon.print("Settings exported.")';
 async function createWorld(params,job,{optionsOnly=false}={}){
@@ -183,6 +168,7 @@ async function createWorld(params,job,{optionsOnly=false}={}){
     exported.map_gen_settings.seed=seed;
     await workspace.write('config/new-map-gen-settings.json',JSON.stringify(exported.map_gen_settings));await workspace.write('config/new-map-settings.json',JSON.stringify(exported.map_settings));
     await stageMessage(job,`Generating a new world with seed ${seed}…`);
+    const started=performance.now(),duration=since=>((performance.now()-since)/1000).toFixed(1)+' s';
     await docker('POST',gameContainerRoute(helper),{Image:server.Image||server.Config.Image,Entrypoint:['/opt/factorio/bin/x64/factorio'],Cmd:['--create','/factorio/saves/generated.zip','--map-gen-settings','/factorio/config/new-map-gen-settings.json','--map-settings','/factorio/config/new-map-settings.json','--mod-directory','/factorio/mods'],Labels:{'factorio-panel.job':job.id},HostConfig:{NetworkMode:'none',Mounts:runtime.mounts,Memory:1073741824}});helperExists=true;
     await docker('POST',`/containers/${helper}/start`);
     const result=await docker('POST',`/containers/${helper}/wait?condition=not-running`,undefined,{timeout:180000});
@@ -190,15 +176,18 @@ async function createWorld(params,job,{optionsOnly=false}={}){
     const generated=await workspace.read('saves/generated.zip');validateWorld(generated);await fs.writeFile(destination,generated,{flag:'wx'});
     await writeJSON(path.join(library,`${name}.settings.json`),{...exported,seed,source,created:new Date().toISOString()});
     await docker('DELETE',`/containers/${helper}`);helperExists=false;
+    let costs='World generation took '+duration(started)+'.';
     // A preview is generated separately, without opening or scripting the fresh save.
     if(params.preview!==false){
-      await stageMessage(job,'Creating the map preview…');
+      await stageMessage(job,costs+' Creating the map preview…');
+      const previewStarted=performance.now();
       await docker('POST',gameContainerRoute(helper),{Image:server.Image||server.Config.Image,Entrypoint:['/opt/factorio/bin/x64/factorio'],Cmd:['--generate-map-preview','/factorio/preview.png','--map-preview-size','1024','--map-gen-settings','/factorio/config/new-map-gen-settings.json','--mod-directory','/factorio/mods'],Labels:{'factorio-panel.job':job.id},HostConfig:{NetworkMode:'none',Mounts:runtime.mounts,Memory:1073741824}});helperExists=true;
       await docker('POST',`/containers/${helper}/start`);await docker('POST',`/containers/${helper}/wait?condition=not-running`,undefined,{timeout:180000});
       const preview=await workspace.read('preview.png',8*1024*1024).catch(error=>{if(error.code==='ENOENT')return null;throw error;});if(preview)await fs.writeFile(path.join(library,`${name}.png`),preview);
+      costs+=' Preview '+(preview?'took ':'was unavailable after ')+duration(previewStarted)+'.';
     }
     if(params.activate){assert(params.confirm===true,'Confirm switching to the new world.');await switchWorld({id:fileId('archive',`panel-worlds/${name}.zip`),confirm:true},job);}
-    return `Created ${name} with seed ${seed}, using ${configuration?'your chosen':'copied'} settings.${params.activate?' The new world is now running.':' The current world is still running.'}`;
+    return `Created ${name} with seed ${seed}, using ${configuration?'your chosen':'copied'} settings. ${costs}${params.activate?' The new world is now running.':' The active world was unchanged.'}`;
   }finally{
     if(helperExists)await removeHelperWorker(docker,helper);
     await workspace.remove();
@@ -214,18 +203,24 @@ async function settingsUpdate(params){
   next.visibility={public:false,lan:true};
   const running=(await info()).State.Running;if(running)await control('stop');
   try{await backup('before-settings-change',{save:false});await writeJSON(settingsFile,next);if(running){await control('start');await ready();}}
-  catch(error){await writeJSON(settingsFile,current);if(running)await control('start').catch(()=>{});throw error;}
+  catch(error){
+    if(running&&(await info()).State.Running)await control('stop');
+    assert((await info()).State.Running===false,'Settings recovery needs a stopped server.',409);
+    await writeJSON(settingsFile,current);
+    if(running){await control('start');await ready();}
+    throw error;
+  }
   return 'Server settings saved.';
 }
 const runtimeUpdates=new RuntimeUpdates({data,state,info,control,backup,restore:(name,previous)=>restoreRuntimeBackup({data,backups,backupDir,name,previous}),stage:stageMessage,ready:async expected=>{const value=await ready(container,Number(ctx.env.FACTORIO_INSTALL_TIMEOUT_MS||1200000));assert(value.trim()===expected,'Factorio reported a different software version.',409);}});
 const actions={
-  'software-update':(params,job)=>runtimeUpdates.update(params,job),
+  'software-update':(params,job,window)=>runtimeUpdates.update(params,job,window),
   'software-recover':(params,job)=>runtimeUpdates.recover(params,job),
   ...modLibrary.actions,
   save:()=>saveNow(),
   start:async()=>{await modLibrary.assertReady();await control('start');await ready();return 'Factorio is running.';},
   stop:async params=>{assert(params.confirm===true,'Confirm stopping the server.');await control('stop');return 'Factorio stopped and saved.';},
-  restart:async params=>{await modLibrary.assertReady();assert(params.confirm===true,'Confirm restarting the server.');await control('restart');await ready();return 'Factorio restarted and loaded its latest save.';},
+  restart:async (params,_job,window)=>{await modLibrary.assertReady();assert(params.confirm===true,'Confirm restarting the server.');await window?.guard();await control('restart');await ready();return 'Factorio restarted and loaded its latest save.';},
   'live-tracking':async(params,job)=>{
     await livePlayers.validate(params);
     if(params.enabled){await stageMessage(job,'Backing up the world before enabling live tracking…');await backup('before-live-player-tracking');}
@@ -239,7 +234,7 @@ const actions={
     const server=await info(),world=await activeSave();
     return exportMap({data,state,env:ctx.env,server,world,source:world,saveNow,running:server.State.Running,job,stageMessage},{docker,gameContainerRoute});
   },
-  switch:switchWorld,restore:restoreBackup,create:createWorld,'world-options':(params,job)=>createWorld({},job,{optionsOnly:true}),settings:settingsUpdate,
+  switch:switchWorld,restore:restores.run,'test-restore':trialRestore,create:createWorld,'world-options':(params,job)=>createWorld({},job,{optionsOnly:true}),settings:settingsUpdate,
   player:async params=>{
     const commands={kick:'/kick',ban:'/ban',unban:'/unban',promote:'/promote',demote:'/demote',whitelist:'/whitelist add',unwhitelist:'/whitelist remove'};
     assert(commands[params.operation],'Unsupported player action.');assert(typeof params.name==='string'&&/^[\p{L}\p{N}_ .-]{1,64}$/u.test(params.name),'Invalid player name.');
@@ -269,7 +264,14 @@ async function readStatus(telemetry){
   return {state:server.State.Status,running,ready:rconReady,paused:running&&rconReady&&players.length===0&&settings.auto_pause,players,playtime,seed,version:version||installed?.softwareVersion||(runtimeServer(server)?'Installing…':server.Config.Image.split(':').at(-1)),softwareRecovery:softwareRecovery?{required:true,backup:softwareRecovery.backup}:null,software:runtimeServer(server)?runtimeSoftware:{version:1,mode:'image'},image:server.Config.Image,currentWorld,lastSaveAt,saveVerified:!!lastSave,cpu,memory,autosaveMinutes:settings.autosave_interval,autosaveSlots:settings.autosave_slots,autoPause:settings.auto_pause,connection:ctx.env.GAME_ADDRESS||'localhost:34197',name:settings.name,activeJob:ctx.active,schedule:ctx.schedule};
 }
 async function handle(req,res,url){
+  if(url.pathname==='/restore-preview'&&req.method==='GET'){
+    assert(!ctx.active&&!await restores.pending(),'Resolve the current operation before reviewing a restore.',409);
+    const {preview}=await restores.review(url.searchParams.get('name'));
+    return json(res,200,preview);
+  }
   if(req.method==='GET'&&url.pathname==='/players'){const value=await status();return json(res,200,{available:value.ready,players:value.players.map(name=>({name})),message:value.ready?'':'Factorio is not ready. Start it before managing players.'});}
+  if(req.method==='GET'&&url.pathname==='/compare-backups')return json(res,200,await compareBackups(url.searchParams.get('from'),url.searchParams.get('to')));
+  if(req.method==='GET'&&url.pathname==='/upgrade-mods')return json(res,200,await assertUpgradeMods(data,url.searchParams.get('version')));
   if(modLibraryRoutes.includes(url.pathname))return modLibrary.handle(req,res,url);
   if(['/world-preview','/world-preview-image'].includes(url.pathname)){
     const owner=req.headers['x-panel-user'];assert(typeof owner==='string'&&(/^[A-Za-z0-9][A-Za-z0-9_-]{2,31}$/.test(owner)||/^remote:[a-f0-9]{32}:[A-Za-z0-9][A-Za-z0-9_-]{2,31}$/.test(owner)),'Preview needs an administrator session.',403);
@@ -286,7 +288,12 @@ async function handle(req,res,url){
     const known=url.searchParams.get('revision');assert(!known||/^[a-f0-9]{64}$/.test(known),'Invalid map revision.');
     const document=await (url.searchParams.get('format')==='compact-v1'?mapDelivery.document(known):snapshotMetadata.document(known)),snapshot=document.snapshot||document.mapScope||snapshotMetadata.value,seed=snapshot?.seed??snapshotMetadata.seed;
     if(!snapshot)return json(res,200,{snapshot:null,revision:null,pins:[],automatic:autoMap.status(),manual:autoMap.manualStatus()});
-    const current=await activeSave();return json(res,200,{...document,automatic:autoMap.status(),manual:autoMap.manualStatus(),staleWorld:snapshot.world!==current,pins:(await readJSON(path.join(state,'map-pins.json'),[])).filter(pin=>pin.world===snapshot.world&&pin.seed===seed)});
+    const costs=await readJSON(path.join(state,'map-export-metrics.json'),null).catch(()=>null);
+    // A failed export may leave metrics for a snapshot that never published.
+    const timings=costs?.version===1&&costs.created&&costs.created===snapshot.created&&
+      [costs.prepareMs,costs.workerMs,costs.decodeMs].every(n=>Number.isSafeInteger(n)&&n>=0)
+      ?{prepareMs:costs.prepareMs,workerMs:costs.workerMs,decodeMs:costs.decodeMs}:null;
+    const current=await activeSave();return json(res,200,{...document,timings,automatic:autoMap.status(),manual:autoMap.manualStatus(),staleWorld:snapshot.world!==current,pins:(await readJSON(path.join(state,'map-pins.json'),[])).filter(pin=>pin.world===snapshot.world&&pin.seed===seed)});
   }
   if(req.method==='GET'&&url.pathname==='/map-payload'){
     const revision=url.searchParams.get('revision');assert(/^[a-f0-9]{64}$/.test(revision||''),'Invalid map revision.');
@@ -350,7 +357,7 @@ async function refreshSavedMap(task){
 async function pollSavedMap(){
   if(autoMapPolling)return;autoMapPolling=true;
   try{
-    if(!autoMap.enabled||!ctx.backgroundAvailable||await runtimeUpdates.pending())return;
+    if(!autoMap.enabled||!ctx.backgroundAvailable||await runtimeUpdates.pending()||await restores.pending())return;
     const event=completedSave(await logText()),snapshot=await snapshotMetadata.read();
     if(event.completed&&!event.saving){
       const item=event.completed,file=await existingFile(saves,item.source).catch(()=>null);
@@ -369,7 +376,17 @@ async function pollSavedMap(){
   }catch(error){console.error('Save-triggered map refresh:',redact(error.message));}
   finally{autoMapPolling=false;}
 }
-return {actions,status,handle,validateBackup,maintenancePending:()=>runtimeUpdates.pending().then(Boolean,()=>true),protectedBackups:async()=>[(await runtimeUpdates.journal())?.backup].filter(Boolean),softwarePolicy:async()=>runtimeServer(await info())?runtimeSoftware:{version:1,mode:'image'},operationSources:[modLibrary.operationSource],
+return {actions,status,handle,validateBackup,restorePending:restores.pending,
+maintenancePending:()=>Promise.all([runtimeUpdates.pending(),restores.pending()]).then(values=>values.some(Boolean),()=>true),
+protectedBackups:async()=>{const pending=await restores.pending();return [(await runtimeUpdates.journal())?.backup,pending?.name,pending?.backup].filter(Boolean);},softwarePolicy:async()=>runtimeServer(await info())?runtimeSoftware:{version:1,mode:'image'},operationSources:[modLibrary.operationSource],
+async maintenancePolicy(){
+  return {
+    players:true,restartBackup:'online',
+    announce:message=>actions.announce({message}),
+    ready:waitEmpty=>maintenanceReady(info,rcon,waitEmpty),
+    actions:runtimeServer(await info())?{'software-update':params=>runtimeUpdates.reviewMaintenance(params)}:{},
+  };
+},
 backupVerified:result=>`Backup integrity verified: ${result.worlds} world saves and ${result.files} files. This checks archive contents, not a game-load restore.`,
 async validateAction(body){
     await runtimeUpdates.guard(body.action);
@@ -400,7 +417,7 @@ if(autoMap.workerId){
 }
 // A controller restart can interrupt an export before its finally block runs.
 // Stop only the isolated worker belonging to that recorded job before retrying.
-for(const job of ctx.jobs)if(['refresh-map','create','world-options'].includes(job.action)&&job.state==='interrupted'&&/^[0-9a-f-]{36}$/.test(job.id)){
+for(const job of ctx.jobs)if(['refresh-map','create','world-options','test-restore'].includes(job.action)&&job.state==='interrupted'&&/^[0-9a-f-]{36}$/.test(job.id)){
   await removeHelperWorkspace(state,job.id);
 }
 },
@@ -408,6 +425,8 @@ async start(){ctx.every(()=>void worldPreviews.tick(),500);ctx.every(pollSavedMa
 async beforeJob(job){
   if(changesMapInputs.has(job.action))mapInputsRevision++;
   await runtimeUpdates.guard(job.action);
+  if(!['restore','stop'].includes(job.action))assert(!await restores.pending(),'Review the incomplete restore in Backups.',409);
+  if(['test-restore','restore'].includes(job.action))await waitIdle();
   if(!['stop','mod-library-recover'].includes(job.action))await modLibrary.assertReady();
   if(['create','world-options','refresh-map'].includes(job.action)){
     if(worldPreviews.running||job.action!=='refresh-map'&&autoMap.running)await stageMessage(job,'Waiting for the current map preview to finish…');

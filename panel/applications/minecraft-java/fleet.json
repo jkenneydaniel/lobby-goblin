@@ -1,0 +1,8 @@
+{
+  "icon": "grid-dots",
+  "overview": [
+    {"key": "services.0.ready", "format": "health", "label": "Java Edition 26.4"},
+    {"key": "cpu", "label": "CPU", "format": "percent"},
+    {"key": "memory", "label": "Memory", "format": "bytes"}
+  ]
+}

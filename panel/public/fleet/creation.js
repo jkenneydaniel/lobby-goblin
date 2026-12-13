@@ -1,10 +1,19 @@
 import {hostRoute} from './hosts.js';
 import {sameImageReference} from '../client.js';
 import {escapeHTML as esc, formatDate} from '../shared/view.js';
+// A paired host can require consent, but cannot inject markup or scripts.
+export function termsField(terms) {
+  if (!terms) return '';
+  if (!/^https:\/\/[a-z0-9.-]+\/[a-zA-Z0-9_./-]+$/.test(terms.url))
+    throw Error('The host provided an unsupported agreement link.');
+  return `<p class="hint">Review the <a href="${esc(terms.url)}" target="_blank" rel="noopener noreferrer">${esc(terms.label)}</a> before continuing.</p>
+    <label class="check"><input type="checkbox" name="acceptedTerms" value="${esc(terms.id)}" required><span>I agree to the ${esc(terms.label)}. ${esc(terms.notice)}</span></label>`;
+}
 export function createServerDialog({
   api,
   getHosts,
   getSnapshots,
+  refreshSnapshots,
   hostBusy,
   routeFor,
   error,
@@ -18,7 +27,10 @@ export function createServerDialog({
   function creationBody(f) {
     const body = {
       ...Object.fromEntries(new FormData(f)),
-      autoStart: f.elements.autoStart.checked,
+      autoStart:
+        f.elements.snapshotId.value && $('#manual-clone').checked
+          ? 'manual-clone'
+          : f.elements.autoStart.checked,
     };
     if (f.elements.softwareMode.disabled && f.elements.softwareMode.value)
       body.softwareMode = f.elements.softwareMode.value;
@@ -102,6 +114,10 @@ export function createServerDialog({
           `<label>${esc(field.label)}<input name="${esc(field.key)}" type="${field.control === 'range' ? 'range' : 'number'}" min="${esc(field.min)}" max="${esc(field.max)}" step="${esc(field.step)}" value="${esc(field.default)}" required>${field.control === 'range' ? `<output>${esc(field.default)}</output>` : ''}</label>`,
       )
       .join('');
+    $('#creation-fields').insertAdjacentHTML(
+      'beforeend',
+      termsField(policy.terms),
+    );
     f.elements.snapshotId.innerHTML =
       `<option value="">${isGame ? 'New world' : 'New application data'}</option>` +
       compatibleSnapshots(game)
@@ -115,6 +131,14 @@ export function createServerDialog({
     $('#creation-help').textContent =
       `${game.name} ${game.version}. Ports are allocated automatically. ${policy.help || ''}`;
   }
+  function startupChanged() {
+    const form = $('#create');
+    const manual = $('#manual-clone').checked;
+    form.elements.autoStart.disabled = manual;
+    form.elements.autoStart.closest('label').hidden = manual;
+    $('#manual-clone-help').hidden = !manual;
+  }
+  $('#manual-clone').onchange = startupChanged;
   function cloneChanged() {
     const f = $('#create'),
       clone = !!f.elements.snapshotId.value,
@@ -141,7 +165,10 @@ export function createServerDialog({
       $('#snapshot-context').append(list);
       $('#snapshot-context').hidden = false;
     }
+    if (f.elements.acceptedTerms) f.elements.acceptedTerms.checked = false;
     $('#clone-note').hidden = !clone;
+    if (!clone) $('#manual-clone').checked = false;
+    startupChanged();
     if (clone && game?.runtimeImage) {
       f.elements.softwareMode.value =
         snapshot && runtimeSnapshot(snapshot, game)
@@ -170,7 +197,10 @@ export function createServerDialog({
     try {
       if (!host?.connected || host.aligned === false)
         throw Error('Connect and update this host before creating a server.');
-      const data = await api(hostRoute(host, '/catalog'));
+      const [data] = await Promise.all([
+        api(hostRoute(host, '/catalog')),
+        refreshSnapshots(),
+      ]);
       if (revision !== creationRevision) return;
       creationGames = data.games;
       f.elements.game.innerHTML = creationGames
@@ -220,6 +250,7 @@ export function createServerDialog({
     const hosts = getHosts();
     const f = $('#create');
     f.reset();
+    startupChanged();
     f.elements.hostId.innerHTML = hosts
       .map(
         (h) =>

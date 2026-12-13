@@ -1,3 +1,4 @@
+import {mountComparison} from './backup-comparison.js';
 import {slicePage, paintListPageControls} from './list-pages.js';
 import {serverPath} from '../scope.js';
 import {retentionView, bindRetention} from '../backup-retention.js';
@@ -94,7 +95,9 @@ export function mountBackups(
     allow = () => isAdmin(),
     confirm,
     notify,
+    compare = false,
     restore = false,
+    testRestore = false,
     interruption = false,
     description = 'Verified copies of your server data.',
     empty = 'Create a backup after the game has written its first save.',
@@ -124,12 +127,17 @@ export function mountBackups(
   archives.innerHTML =
     '<div class="product-card-header"><div><h2>Saved archives</h2><p data-backup-description></p></div><div data-backup-actions></div></div><div data-backup-health></div><div class="compact-toolbar" role="search" aria-label="Filter saved archives"><label>Find archives<input type="search" maxlength="80" data-archive-query></label><label>Show archives<select data-archive-state><option value="all">All</option><option value="verified">Integrity verified</option><option value="failed">Verification failed</option><option value="unverified">Not verified</option></select></label><button type="button" data-archive-clear>Clear filters</button></div><div class="archive-list-heading"><p class="hint" data-archive-count role="status"></p><div data-archive-pages></div></div><div data-archive-rows></div>';
   archives.querySelector('[data-backup-description]').textContent = description;
+  const compareArchives =
+    compare && isAdmin()
+      ? mountComparison(archives, request, abort.signal)
+      : null;
   const query = archives.querySelector('[data-archive-query]'),
     state = archives.querySelector('[data-archive-state]'),
     rows = archives.querySelector('[data-archive-rows]'),
     pagination = archives.querySelector('[data-archive-pages]');
   let composing = false,
     page = 1;
+  const blocked = () => busy() || !!record?.restoreRecovery;
   function setArchiveBusy() {
     for (const [selector, permission] of [
       ['[data-backup-verify]', 'backups.create'],
@@ -141,8 +149,12 @@ export function mountBackups(
           .querySelectorAll(selector)
           .forEach((element) => element.remove());
     archives
-      .querySelectorAll('[data-backup-verify],[data-backup-restore]')
-      .forEach((button) => (button.disabled = busy()));
+      .querySelectorAll(
+        '[data-backup-verify],[data-backup-restore],[data-test-restore],[data-rollback]',
+      )
+      .forEach((button) => {
+        button.disabled = button.dataset.rollback ? busy() : blocked();
+      });
   }
   function paintArchives() {
     if (disposed || !record || composing) return;
@@ -159,7 +171,7 @@ export function mountBackups(
     const visible = slicePage(matches, page);
     page = visible.page;
     rows.innerHTML = visible.items.length
-      ? `<div class="table-wrap" role="region" aria-label="Saved archives table" tabindex="0"><table role="table"><thead><tr><th scope="col">Archive</th><th scope="col">Created</th><th scope="col">Size</th><th scope="col">Actions</th></tr></thead><tbody role="rowgroup">${visible.items.map((item) => `<tr role="row"><td role="cell"><div class="backup-archive-info"><span data-archive-label><span class="backup-archive-name">${esc(item.relative)}</span><small>${item.validation?.ok ? 'Archive integrity verified' : item.validation ? 'Verification failed' : 'Not verified'}</small></span>${backupEvidenceView(item.validation)}</div></td><td role="cell">${esc(formatDate(item.modified))}</td><td role="cell">${formatBytes(item.size)}</td><td role="cell" class="backup-archive-actions">${showTools() ? `<button data-backup-verify="${esc(item.relative)}" ${busy() ? 'disabled' : ''}>Verify</button><a class="button" href="${serverPath('/api/download')}?kind=backup&amp;name=${encodeURIComponent(item.relative)}">Download</a>${restore ? `<button data-backup-restore="${esc(item.relative)}" ${busy() ? 'disabled' : ''}>Restore</button>` : ''}` : ''}</td></tr>`).join('')}</tbody></table></div>`
+      ? `<div class="table-wrap" role="region" aria-label="Saved archives table" tabindex="0"><table role="table"><thead><tr><th scope="col">Archive</th><th scope="col">Created</th><th scope="col">Size</th><th scope="col">Actions</th></tr></thead><tbody role="rowgroup">${visible.items.map((item) => `<tr role="row"><td role="cell"><div class="backup-archive-info"><span data-archive-label><span class="backup-archive-name">${esc(item.relative)}</span><small>${item.validation?.ok ? 'Archive integrity verified' : item.validation ? 'Verification failed' : 'Not verified'}</small></span>${backupEvidenceView(item.validation)}</div></td><td role="cell">${esc(formatDate(item.modified))}</td><td role="cell">${formatBytes(item.size)}</td><td role="cell" class="backup-archive-actions">${showTools() ? `<button data-backup-verify="${esc(item.relative)}" ${busy() ? 'disabled' : ''}>Verify</button><a class="button" href="${serverPath('/api/download')}?kind=backup&amp;name=${encodeURIComponent(item.relative)}">Download</a>${testRestore && isAdmin() ? `<button data-test-restore="${esc(item.relative)}">Test load</button>` : ''}${restore ? `<button data-backup-restore="${esc(item.relative)}" ${busy() ? 'disabled' : ''}>Restore</button>` : ''}` : ''}</td></tr>`).join('')}</tbody></table></div>`
       : `<p>${record.backups.length ? 'No matching loaded archives.' : esc(empty)}</p>`;
     paintListPageControls(pagination, visible);
     setArchiveBusy();
@@ -237,7 +249,7 @@ export function mountBackups(
       .forEach(
         (button) =>
           (button.disabled =
-            busy() ||
+            blocked() ||
             (savingSchedule && button.closest('#schedule-form') !== null)),
       );
     retentionControls?.setBusy();
@@ -307,12 +319,25 @@ export function mountBackups(
     const health = archives.querySelector('[data-backup-health]'),
       healthOpen = health.querySelector('details')?.open;
     health.innerHTML = backupHealthView(result.health);
+    if (result.restoreRecovery && allow('backups.restore')) {
+      const warning = document.createElement('p');
+      warning.className = 'warning';
+      warning.textContent =
+        'Restore incomplete. Review the interruption in Operations, then recover the previous server state. ';
+      const recover = document.createElement('button');
+      recover.type = 'button';
+      recover.dataset.rollback = result.restoreRecovery.id;
+      recover.textContent = 'Review recovery';
+      warning.append(recover);
+      health.prepend(warning);
+    }
     if (healthOpen && health.querySelector('details'))
       health.querySelector('details').open = true;
     archives.querySelector('[data-backup-actions]').innerHTML =
       showTools() && allow('backups.create')
         ? '<button type="button" data-backup-create>Create backup</button>'
         : '';
+    compareArchives?.(record.backups);
     view.querySelector('[data-archive-slot]').replaceWith(archives);
     paintArchives();
     if (focused) {
@@ -368,7 +393,7 @@ export function mountBackups(
         },
         render: () => load({preserveSchedule: true}),
         savePolicy: saveRetention,
-        busy: () => busy() || savingRetention,
+        busy: () => blocked() || savingRetention,
         draft: retentionDraft,
       });
   }
@@ -376,7 +401,7 @@ export function mountBackups(
     'click',
     (event) => {
       const button = event.target.closest(
-        '[data-backup-create],[data-backup-verify],[data-backup-restore]',
+        '[data-backup-create],[data-backup-verify],[data-backup-restore],[data-test-restore],[data-rollback]',
       );
       if (!button || busy()) return;
       void (async () => {
@@ -388,21 +413,102 @@ export function mountBackups(
             await startJob('verify-backup', {
               name: button.dataset.backupVerify,
             });
-          if (
-            button.dataset.backupRestore &&
-            (await confirm(
-              'Restore this backup?',
-              'The current world, settings and mods will be backed up before this archive is restored. Connected players will be disconnected.',
-            ))
-          )
-            await startJob('restore', {
-              name: button.dataset.backupRestore,
-              confirm: true,
-            });
+          if (button.dataset.rollback) {
+            const target = record.restoreRecovery;
+            if (
+              target?.id === button.dataset.rollback &&
+              (await confirm(
+                'Return to the previous server state?',
+                'Recover the data from before restoring ' +
+                  target.name +
+                  '. This can disconnect players. The server will ' +
+                  (target.running
+                    ? 'restart and be checked for readiness.'
+                    : 'remain stopped.'),
+                'Recover previous data',
+              )) &&
+              !disposed
+            )
+              await startJob('restore', {
+                name: target.name,
+                confirm: true,
+                rollback: target.id,
+              });
+          }
+          const test = !!button.dataset.testRestore;
+          const name =
+            button.dataset.testRestore || button.dataset.backupRestore;
+          if (name) {
+            const plan = await request(
+              '/restore-preview?name=' + encodeURIComponent(name),
+            );
+            if (disposed || busy()) return;
+            if (plan.name !== name || !plan.review)
+              throw Error(
+                'Could not verify this archive. Reload Backups and try again.',
+              );
+            const effects = test
+              ? 'The offline worker loads a copy with the saved mods. The live game stays untouched. This checks game loading only.'
+              : 'Replaces ' +
+                (plan.current || 'the current world') +
+                ', settings and mods after a safety backup. ' +
+                (plan.running
+                  ? 'Players will disconnect. Factorio will restart.'
+                  : 'Factorio will start.') +
+                ' Downtime depends on world size.';
+            const summary = [
+              'Archive · ' + name,
+              'World · ' + plan.world + ' · ' + plan.version,
+              '',
+              effects,
+              '',
+              plan.worlds +
+                (plan.worlds === 1 ? ' save' : ' saves') +
+                ' · ' +
+                plan.configuration +
+                (plan.configuration === 1
+                  ? ' configuration file'
+                  : ' configuration files'),
+              ...[
+                plan.settings?.max_players != null
+                  ? 'Player limit · ' +
+                    (plan.settings.max_players || 'Unlimited')
+                  : null,
+                plan.settings?.autosave_interval != null
+                  ? 'Autosave interval · ' +
+                    plan.settings.autosave_interval +
+                    ' min'
+                  : null,
+              ].filter(Boolean),
+              'Packaged mods · ' +
+                (plan.mods.join(', ') || 'none') +
+                (plan.modCount > plan.mods.length
+                  ? ' and ' + (plan.modCount - plan.mods.length) + ' more'
+                  : ''),
+              formatBytes(plan.bytes) +
+                ' unpacked · ' +
+                formatBytes(plan.free) +
+                ' available on the data volume',
+            ].join('\n');
+            if (
+              (await confirm(
+                test ? 'Test this saved world?' : 'Restore this backup?',
+                summary,
+                test ? 'Test load' : 'Restore',
+              )) &&
+              !disposed &&
+              !busy()
+            )
+              await startJob(test ? 'test-restore' : 'restore', {
+                name,
+                review: plan.review,
+                confirm: true,
+              });
+          }
         } catch (error) {
           notify(error.message, true);
         } finally {
-          if (!disposed) button.disabled = busy();
+          if (!disposed) setArchiveBusy();
         }
       })();
     },

@@ -41,6 +41,10 @@ test('real fleet and scoped web enforce server assignments before proxying, sepa
  const session=await(await f.request(member,one+'/api/session')).json();assert.deepEqual(session.allowedActions.sort(),['announce','restart','save','start','stop']);
  assert.equal((await f.request(member,one+'/api/jobs',{action:'save',actor:'Owner'})).status,202);
  assert.equal(f.calls.at(-1).body.actor,'Assigned');assert.equal(f.calls.at(-1).user,'Assigned');
+ for(const target of [one,remote]){
+   assert.equal((await f.request(member,target+'/api/maintenance')).status,403);
+   assert.equal((await f.request(member,target+'/api/maintenance',{operation:'schedule',action:'restart',confirm:true})).status,403);
+ }
  const before=f.calls.length;
  for(const route of [two+'/api/status',two+'/',remote+'/api/jobs'])assert.equal((await f.request(member,route,route.endsWith('/jobs')?{action:'save'}:undefined)).status,route.includes(two)?404:403);
  assert.equal(f.calls.filter(call=>call.method==='POST').length,1);
@@ -264,4 +268,15 @@ test('host capacity reads retain viewer scope while assigned reads and viewer bu
  const after=f.calls.length;
  for(const route of paths){assert.equal((await f.request(member,route)).status,403);assert.equal((await f.request(viewer,route,{memoryBudgetGiB:32,revision:0})).status,403);}
  assert.equal(f.calls.length,after);
+});
+
+test('assigned members can read history only within their server scopes and cannot change retention', async t=>{
+ const f=await fixture(t),member=await f.login('Assigned','member-fixture-password');
+ for (const scope of [one,remote]) {
+   assert.equal((await f.request(member,scope+'/api/metrics-history?range=1h')).status,200);
+   assert.equal((await f.request(member,scope+'/api/metrics-history',{days:0,previousDays:7,confirm:true})).status,403);
+ }
+ const before=f.calls.length;
+ assert.equal((await f.request(member,two+'/api/metrics-history?range=1h')).status,404);
+ assert.equal(f.calls.length,before);
 });

@@ -226,8 +226,10 @@ export class RetainedStorage {
       state: 'retained',
       checkedAt: new Date().toISOString(),
     };
+    const terms = m.catalog?.[item.game]?.creation.terms;
     item.storageReview = {
       ...result,
+      ...(terms ? {terms} : {}),
       identity,
       token: crypto.randomBytes(32).toString('hex'),
       inspectedAt: new Date().toISOString(),
@@ -293,6 +295,7 @@ export class RetainedStorage {
       {
         ...item,
         name: input.newName,
+        acceptedTerms: input.acceptedTerms,
         seed: review.recovery.seed ?? item.seed,
         snapshotId: null,
         autoStart: false,

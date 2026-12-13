@@ -112,6 +112,7 @@ const server=http.createServer(async(req,res)=>{
   if(req.method!=='GET'){res.writeHead(403,{'content-type':'application/json'});return res.end('{"error":"This isolated preview cannot change the real server or accounts."}');}
   const route=req.url.split('?')[0];if(route==='/api/world-preview-image'){res.writeHead(200,{'content-type':'image/png'});return res.end(fixtureImage);}
   if(route==='/api/world-preview'){res.writeHead(200,{'content-type':'application/json'});return res.end(JSON.stringify(draftPreview||{state:'idle'}));}
+  if(route==='/api/upgrade-mods'){res.writeHead(200,{'content-type':'application/json'});return res.end(JSON.stringify({version:new URL(req.url,'http://fixture').searchParams.get('version'),checked:2}));}
   if(route==='/api/players'){res.writeHead(200,{'content-type':'application/json'});return res.end(JSON.stringify({available:status.ready,players:status.players.map(name=>({name})),message:status.ready?'':'Factorio is not ready.'}));}
   if(route==='/api/map'&&new URL(req.url,'http://fixture').searchParams.get('format')==='compact-v1'){
     const text=JSON.stringify(snapshot),revision=process.env.UI_AUTO_REFRESH_TEST==='1'?crypto.createHash('sha256').update(text).digest('hex'):'a'.repeat(64);

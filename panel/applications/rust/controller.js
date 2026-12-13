@@ -13,13 +13,14 @@ import {HttpError,assert,json,sleep,requestJSON} from '../../common.js';
 import {ownedImage} from '../../core/game-images.js';
 import {demultiplex} from '../../core/docker.js';
 import {createWebRcon,sanitizeLogs} from './transport.js';
-import {fields,readSettings,saveSettings,validateSettings} from './settings.js';
+import {rustWipes} from './wipes.js';
+import {fields,startSettings,readSettings,saveSettings,validateSettings} from './settings.js';
 import {inventory,writeArchive,verifyArchive} from './archive.js';
 import {createModManager,validateModAction} from './mods.js';
 
 export async function createRust(ctx,{rcon=createWebRcon(),readyTimeout=600000,pollInterval=2000,modFetcher=fetch,frameworkFault=async()=>{}}={}){
   const {config,host,docker,env}=ctx,identityRoot=path.join(config.data,config.identity),settingsFile=path.join(identityRoot,'cfg/server.cfg');
-  const software=createRustSoftware(ctx);
+  const software=createRustSoftware(ctx),starts=startSettings(config.state);
   let recent=null,password;
   async function owned(){
     const info=await host.info(),labels=info.Config?.Labels||{};
@@ -83,8 +84,29 @@ export async function createRust(ctx,{rcon=createWebRcon(),readyTimeout=600000,p
   }});
   const modLibrary=createRustModLibrary(ctx,{mods,changes:frameworkChanges,owned,start,stop,command,ready:async()=>{const current=await owned();assert(current.State?.Running&&started(current,await serverInfo()),'Wait for Rust to be ready before applying plugins while running.',409);},fetcher:modFetcher});
   async function softwareReadyForSettings(){if(!software)return true;const value=await software.status();return value.phase==='complete'&&!value.recoveryRequired&&!(await frameworkChanges.inspect()).pending;}
+  const wipes=rustWipes(ctx,{owned,stop,start,available:async()=>{
+    if(!await softwareReadyForSettings())return false;
+    await modLibrary.assertReady();await mods.assertReady();
+    if(!software){
+      if(!config.installRoot)return false;
+      const binary=await fs.lstat(path.join(config.installRoot,'RustDedicated')).catch(()=>null);
+      if(!binary?.isFile())return false;
+    }
+    return true;
+  }});
   async function start(_params,job=ctx.active){if(frameworkChanges)return frameworkChanges.start(()=>startGame(job));return startGame(job);}
-  async function startGame(job){await owned();if(software)await software.ensure(job);const info=await owned();await modLibrary.assertReady();await mods.assertReady();if(!info.State?.Running)await host.control('start');await ready();await rememberProtocol();return 'Rust is ready.';}
+  async function startGame(job){
+    await owned();await wipes.assertReady();
+    if(software)await software.ensure(job);
+    const info=await owned();await modLibrary.assertReady();await mods.assertReady();
+    const settings=info.State?.Running?null:await readSettings(settingsFile).catch(()=>null);
+    if(!info.State?.Running)await host.control('start');
+    await ready();await rememberProtocol();
+    // Comparison is advisory. A missing/unwritable baseline must not make a
+    // verified game startup look unsuccessful or cause a second start attempt.
+    if(settings)await starts.remember(settings.values).catch(()=>{});
+    return 'Rust is ready.';
+  }
   async function stop(){
     const info=await owned();if(!info.State?.Running)return 'Rust is already stopped.';
     // Fail closed if a running server cannot save. Docker's unlimited graceful
@@ -119,14 +141,26 @@ export async function createRust(ctx,{rcon=createWebRcon(),readyTimeout=600000,p
       connection:env.RUST_GAME_ADDRESS||'localhost:28015',identity:config.identity,mapName:typeof live?.Map==='string'?live.Map.slice(0,120):null,...metrics,error,activeJob:ctx.active,...(software?{software:await software.status()}:{})};return recent;
   }
   return {
-    operationSources:[...(software?[software.operationSource,frameworkChanges.operationSource]:[]),modLibrary.operationSource,mods.operationSource],
-    actions:{...modLibrary.actions,'software-check':(_params,job)=>{assert(frameworkChanges,'Choose a new managed Rust installation for Steam updates.',409);return frameworkChanges.checkSoftware(job);},'software-check-modded':(_params,job)=>{assert(frameworkChanges,'Choose a managed Rust installation for Steam updates.',409);return frameworkChanges.checkSoftware(job,{modded:true});},'software-update':(params,job)=>{assert(frameworkChanges,'This installation uses the legacy Rust installer.',409);return frameworkChanges.updateSoftware(params,job,{stop,run:()=>startGame(job)});},'software-update-modded':(params,job)=>{assert(frameworkChanges,'This installation uses the legacy Rust installer.',409);return frameworkChanges.updateSoftware(params,job,{modded:true,stop,run:()=>startGame(job)});},'software-recover':async(params,job)=>{assert(software,'This installation uses the legacy Rust installer.',409);if((await frameworkChanges.inspect()).kind==='software')return frameworkChanges.recoverSoftware(params);await software.recover(params,job);return 'Initial Rust software recovered. Start Rust when ready.';},'software-recover-modded':params=>{assert(frameworkChanges,'This installation uses the legacy Rust installer.',409);return frameworkChanges.recoverSoftware(params,{modded:true});},'software-cancel':async params=>{assert(software,'This installation uses the legacy Rust installer.',409);if((await frameworkChanges.inspect()).kind==='software')return frameworkChanges.cancelSoftware();return software.cancel(params);},start,stop,restart:async()=>{await stop();await start();return 'Rust restarted and is ready.';},
+    maintenancePolicy:async()=>({
+      players:true,restartBackup:'cycle',
+      announce:message=>{
+        assert(/^Scheduled maintenance in (?:300|60|10) seconds\.$/.test(message),'Invalid Rust countdown.');
+        return command('say "'+message+'"');
+      },
+      actions:{wipe:wipes.schedule},
+    }),
+    maintenancePending:async()=>!!await wipes.pending(),
+    protectedBackups:async()=>[(await wipes.pending())?.backup].filter(Boolean),
+    operationSources:[wipes.operationSource,...(software?[software.operationSource,frameworkChanges.operationSource]:[]),modLibrary.operationSource,mods.operationSource],
+    actions:{wipe:wipes.execute,'recover-wipe':wipes.recover,...modLibrary.actions,'software-check':(_params,job)=>{assert(frameworkChanges,'Choose a new managed Rust installation for Steam updates.',409);return frameworkChanges.checkSoftware(job);},'software-check-modded':(_params,job)=>{assert(frameworkChanges,'Choose a managed Rust installation for Steam updates.',409);return frameworkChanges.checkSoftware(job,{modded:true});},'software-update':(params,job)=>{assert(frameworkChanges,'This installation uses the legacy Rust installer.',409);return frameworkChanges.updateSoftware(params,job,{stop,run:()=>startGame(job)});},'software-update-modded':(params,job)=>{assert(frameworkChanges,'This installation uses the legacy Rust installer.',409);return frameworkChanges.updateSoftware(params,job,{modded:true,stop,run:()=>startGame(job)});},'software-recover':async(params,job)=>{assert(software,'This installation uses the legacy Rust installer.',409);if((await frameworkChanges.inspect()).kind==='software')return frameworkChanges.recoverSoftware(params);await software.recover(params,job);return 'Initial Rust software recovered. Start Rust when ready.';},'software-recover-modded':params=>{assert(frameworkChanges,'This installation uses the legacy Rust installer.',409);return frameworkChanges.recoverSoftware(params,{modded:true});},'software-cancel':async params=>{assert(software,'This installation uses the legacy Rust installer.',409);if((await frameworkChanges.inspect()).kind==='software')return frameworkChanges.cancelSoftware();return software.cancel(params);},start,stop,restart:async()=>{await stop();await start();return 'Rust restarted and is ready.';},
       'install-framework':async (params,job)=>{const image=await docker('GET','/images/'+encodeURIComponent((await owned()).Image)+'/json');assert(image.Config?.Labels?.['io.lobby-goblin.rust-mods']==='1','Framework management requires the mod-capable Rust image (steam-lg.2 or newer). Upgrade that game image before installation.',409);if(frameworkChanges){assert(image.Config?.Labels?.['io.lobby-goblin.mod-data']==='1','Managed frameworks require the reviewed mod-data image. Existing installations are not changed automatically.',409);return frameworkChanges.prepare(params.planId,job);}return mods.install(params.planId,job);},'recover-framework':params=>frameworkChanges?frameworkChanges.recover(params):mods.recover(),plugin:params=>mods.plugin(params),'plugin-config':params=>mods.configuration(params.name,params),
       'save-settings':async params=>{await owned();assert(await softwareReadyForSettings(),'Finish or recover initial software setup before editing Rust settings.',409);assert(!(await owned()).State?.Running,'Stop Rust before saving settings.',409);await saveSettings(settingsFile,params.values,params.revision);return 'Settings saved. They take effect when Rust starts.';}},
     status,recentStatus:()=>recent,locations:[{id:'rust-identity',title:'Rust identity',path:identityRoot}],
     backupExtension:'.tar.gz',writeBackup:backup,verifyBackupFile:verifyArchive,
     backupVerified:result=>`Rust archive verified: ${result.files} files, including a world save. Archive integrity checked; game-load recovery is a separate test.`,
-    validateAction(body){
+    validateAction(body,options={}){
+      if(body.action==='wipe')assert(options.scheduled===true&&body.params?.confirm===true,'Use a reviewed maintenance window to wipe Rust.',409);
+      if(body.action==='recover-wipe')assert(body.params?.confirm===true&&typeof body.params.id==='string','Review wipe recovery first.');
       validateLibraryAction(body.action,body.params);
       if(['software-recover','software-recover-modded','software-cancel'].includes(body.action))assert(software&&body.params?.confirm===true,'Inspect and confirm this managed Rust software change.',409);
       if(body.action==='recover-framework'&&frameworkChanges)assert(/^[a-f0-9]{64}$/.test(body.params?.review||''),'Inspect the paired framework recovery first.',409);
@@ -138,6 +172,12 @@ export async function createRust(ctx,{rcon=createWebRcon(),readyTimeout=600000,p
     },
     validateSchedule(value){if(value.enabled)assert(value.confirmDowntime===true,'Confirm that scheduled backups briefly stop Rust.');},
     async handle(req,res,url){
+      if(req.method==='GET'&&url.pathname==='/wipe-preview'){
+        const recovery=await wipes.recovery();
+        if(recovery||!url.searchParams.has('mode'))return json(res,200,{recovery});
+        assert(!ctx.active,'Wait for the current operation.',409);
+        return json(res,200,await wipes.inspect(url.searchParams.get('mode')));
+      }
       if(req.method==='GET'&&url.pathname==='/software-setup'){await owned();return json(res,200,await rustSoftwareSummary({software,changes:frameworkChanges,framework:async()=>{const value=await readRecord(path.join(config.state,'mods/installed.json'),{max:65536}).catch(error=>{if(error.code==='ENOENT')return null;throw error;});return value?.framework||'none';},activeJob:ctx.active}));}
       if(req.method==='GET'&&url.pathname==='/software'){await owned();assert(software,'This installation uses the legacy Rust installer.',409);return json(res,200,await software.inspect());}
       if(req.method==='GET'&&url.pathname==='/software-updates'){await owned();assert(frameworkChanges,'This installation uses legacy software delivery.',409);return json(res,200,await frameworkChanges.softwareStatus());}
@@ -147,6 +187,14 @@ export async function createRust(ctx,{rcon=createWebRcon(),readyTimeout=600000,p
       if(url.pathname==='/mods-plan'){assert(req.method==='POST','Not found.',404);await owned();assert(!ctx.active,'Wait for the current operation.',409);if(frameworkChanges)await frameworkChanges.guard('mods-plan');return json(res,200,await (frameworkChanges||mods).plan((await requestJSON(req)).framework));}
       if(req.method==='GET'&&url.pathname==='/mods'){
         const info=await owned(),image=config.installRoot?await docker('GET','/images/'+encodeURIComponent(info.Image)+'/json'):null,capable=image?.Config?.Labels?.['io.lobby-goblin.rust-mods']==='1'&&(!software||image.Config.Labels['io.lobby-goblin.mod-data']==='1'),change=frameworkChanges?await frameworkChanges.inspect():null,value=change?.pending?{available:true,framework:change.framework,version:null,sha256:null,plugins:[],configs:[],recoveryId:change.observation.record.id}:await mods.status();
+        if(url.searchParams.get('check')==='readiness'){
+          assert(!ctx.active&&!change?.pending&&!value.recoveryRequired,'Finish or recover the active change before checking files.',409);
+          assert(capable&&value.available,'A mod-capable image and controller mount are required.',409);
+          assert(await softwareReadyForSettings(),'Prepare or recover Rust software before checking plugins.',409);
+          await modLibrary.assertReady();
+          const readiness=await mods.readiness();
+          return json(res,200,{...readiness,running:!!info.State?.Running});
+        }
         return json(res,200,{...value,imageCapable:capable,editable:!info.State?.Running&&!ctx.active&&!change?.pending,pairedRecovery:!!frameworkChanges,pairedSoftware:change?.kind==='software',pairedPending:!!change?.pending,recoveryRequired:value.recoveryRequired||!!change?.pending,message:change?.pending?'A paired framework change is pending. Start Rust to validate prepared files, or recover the previous software and world.':capable?value.message:'Framework installation requires a compatible mod-capable Rust image and controller storage. Existing game containers are not restarted automatically.'});
       }
       if(req.method==='GET'&&url.pathname==='/plugin-config'){await owned();return json(res,200,await mods.configuration(url.searchParams.get('name')));}
@@ -162,11 +210,11 @@ export async function createRust(ctx,{rcon=createWebRcon(),readyTimeout=600000,p
       }
       if(url.pathname==='/settings'){
         const info=await owned(),value=await readSettings(settingsFile),setupReady=await softwareReadyForSettings();
-        return json(res,200,{fields,values:value.values,configured:value.configured,revision:value.revision,editable:setupReady&&!info.State?.Running&&!ctx.active,message:setupReady?'Stop Rust before saving. Changes apply at the next start. Unlisted settings are preserved.':'Finish or recover initial software setup before editing Rust settings.'});
+        return json(res,200,{fields,startComparison:await starts.compare(value.values),values:value.values,configured:value.configured,revision:value.revision,editable:setupReady&&!info.State?.Running&&!ctx.active,message:setupReady?'Stop Rust before saving. Changes apply at the next start. Unlisted settings are preserved.':'Finish or recover initial software setup before editing Rust settings.'});
       }
       assert(false,'Not found.',404);
     },
     async init(){password=(await fs.readFile(config.passwordFile,'utf8')).trim();assert(/^[A-Za-z0-9_-]{32,128}$/.test(password),'Rust requires a 32–128 character generated WebRCON secret.');},
-    async start(){},async beforeJob(job){await owned();if(frameworkChanges)await frameworkChanges.guard(job?.action);if(!['stop','mod-library-recover','software-recover','software-recover-modded','software-cancel'].includes(job?.action))await modLibrary.assertReady();},async afterJob(){},async waitIdle(){},invalidate(){recent=null;},
+    async start(){},async beforeJob(job){await owned();if(!['stop','recover-wipe','verify-backup'].includes(job?.action))await wipes.assertReady();if(frameworkChanges)await frameworkChanges.guard(job?.action);if(!['stop','mod-library-recover','software-recover','software-recover-modded','software-cancel'].includes(job?.action))await modLibrary.assertReady();},async afterJob(){},async waitIdle(){},invalidate(){recent=null;},
   };
 }

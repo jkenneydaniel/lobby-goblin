@@ -88,6 +88,24 @@ test('Laravel retained recovery requires initialized storage and keeps its origi
   await fs.unlink(path.join(f.source, 'data/instance.key'));
   assert.equal((await inspect()).recovery.ready, false);
 });
+test('Vanilla retained recovery requires world metadata and preserves player progress', async t => {
+  const f = await fixture(t, 'minecraft-java', {acceptedTerms:'minecraft-java@26.4'});
+  const inspect = () => runRetainedWorker(f.request, f.options);
+  assert.equal((await inspect()).recovery.ready, false);
+  await fs.unlink(path.join(f.source, 'data/initialize/fresh'));
+  const player = 'data/content/world/playerdata/fixture.dat';
+  await put(f.source, player, 'progress');
+  assert.equal((await inspect()).recovery.ready, false);
+  await put(f.source, 'data/content/world/level.dat', 'metadata');
+  const inspected = await inspect();
+  assert.equal(inspected.recovery.ready, true);
+  await runRetainedWorker({
+    ...f.request, ...f.next, sourceId, action: 'copy', nonce,
+    fingerprint: inspected.fingerprint,
+  }, f.options);
+  assert.equal(await fs.readFile(path.join(f.instance, player), 'utf8'), 'progress');
+  assert.deepEqual(await fs.readdir(path.join(f.instance, 'data/initialize')), []);
+});
 test('Factorio recovery copies worlds, mods, backups and presets with fresh control state and credentials', async (t) => {
   const f = await fixture(t);
   for (const [name, data] of Object.entries({
@@ -276,18 +294,18 @@ test('inspection is bounded and never follows external links', async (t) => {
     );
   }
 });
-function managerFixture() {
+function managerFixture(game = 'factorio') {
   const item = {
     id: sourceId,
-    game: 'factorio',
+    game,
     name: 'Removed',
     state: 'removed',
     seed: 456,
     cpu: 1,
-    memoryGiB: 2,
+    memoryGiB: 4,
     maxPlayers: 8,
-    image: selectedApplication('factorio').managed.catalog.image,
-    ...resources(fleet, sourceId, 'factorio'),
+    image: selectedApplication(game).managed.catalog.image,
+    ...resources(fleet, sourceId, game),
   };
   const calls = [],
     volume = {
@@ -295,7 +313,7 @@ function managerFixture() {
       Driver: 'local',
       Scope: 'local',
       Options: null,
-      Labels: labels(fleet, sourceId, 'factorio'),
+      Labels: labels(fleet, sourceId, game),
       CreatedAt: '2026-10-27T12:00:00Z',
     };
   let refs = [],
@@ -303,7 +321,8 @@ function managerFixture() {
   const manager = {
     fleet,
     state: {servers: [item]},
-    modules: new Map([['factorio', selectedApplication('factorio')]]),
+    catalog: {[game]: selectedApplication(game).managed.catalog},
+    modules: new Map([[game, selectedApplication(game)]]),
     server: () => item,
     persist: async () => {},
     stage: async () => {},
@@ -352,6 +371,17 @@ function managerFixture() {
     setContainer: (value) => (container = value),
   };
 }
+test('recovering an existing vanilla world never reuses acceptance from its old server', async () => {
+  const f = managerFixture('minecraft-java');
+  f.item.acceptedTerms = 'minecraft-java@26.4';
+  await f.service.inspect(f.input, {});
+  assert.equal(f.item.storageReview.terms.id, f.item.acceptedTerms);
+  f.input.reviewToken = f.item.storageReview.token;
+  await assert.rejects(f.service.recover(f.input, {}), /Minecraft EULA/);
+  const result = await f.service.recover({...f.input, acceptedTerms: f.item.storageReview.terms.id}, {});
+  assert.equal(result.input.autoStart, false);
+  assert.equal(result.input.acceptedTerms, f.item.acceptedTerms);
+});
 test('permanent deletion requires fresh review, stable identity and zero container references, and keeps snapshots', async () => {
   const f = managerFixture();
   await assert.rejects(f.service.remove(f.input, {}), /Inspect/);

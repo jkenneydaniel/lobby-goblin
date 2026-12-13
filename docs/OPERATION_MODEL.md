@@ -4,6 +4,9 @@ This is the current implementation contract, not completion of the platform
 persistence or management-lifecycle work. Existing installations and workers keep
 using their established native files and recovery procedures.
 
+[Scheduled maintenance](MAINTENANCE_WINDOWS.md) uses the same controller lock,
+operation records and recovery controls as an immediate application job.
+
 ## One public record, specialized state machines
 
 `panel/core/operation-record.js` defines the checked public record. It has a

@@ -136,6 +136,9 @@ test('milestone journey finds, inspects and selects the remote snapshot before c
   await expect(context(page)).toContainText('Remote factory <crew>');
   await expect(form(page).locator('[name=name]')).toHaveValue('Shared title copy');
   await form(page).locator('[name=name]').fill('Independent remote copy');
+  await form(page).getByLabel('Keep the copy stopped for testing').check();
+  await expect(form(page).locator('[name=autoStart]')).toBeDisabled();
+  await expect(form(page).locator('#manual-clone-help')).toBeVisible();
   state.ready = false; await page.locator('#create-submit').click();
   await expect(page.locator('#creation-error')).toHaveText('Synthetic host capacity exceeded.');
   expect(state.created).toHaveLength(1);
@@ -143,7 +146,7 @@ test('milestone journey finds, inspects and selects the remote snapshot before c
   state.ready = true; await page.locator('#create-submit').click(); await expect.poll(() => state.created.length).toBe(2);
   const created = state.created[1], {requestId, ...body} = created.body;
   expect(created.path).toBe('/api/hosts/' + remote + '/servers'); expect(requestId).toEqual(expect.any(String));
-  expect(body).toMatchObject({hostId: remote, game: 'factorio', snapshotId: shared, softwareMode: 'runtime', name: 'Independent remote copy'});
+  expect(body).toMatchObject({hostId: remote, game: 'factorio', snapshotId: shared, softwareMode: 'runtime', name: 'Independent remote copy', autoStart:'manual-clone'});
   for (const key of ['sourceName', 'created', 'hostName', 'snapshotContext']) expect(body).not.toHaveProperty(key);
   await expect(page.locator('#create-dialog')).not.toBeVisible(); await expect(context(page)).toBeEmpty();
 });

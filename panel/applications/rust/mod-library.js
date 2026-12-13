@@ -1,3 +1,4 @@
+import {checkChanges} from './plugin-checks.js';
 import path from 'node:path';
 import {assert} from '../../common.js';
 import {realDirectory} from '../../core/mod-store.js';
@@ -28,13 +29,18 @@ export function createRustModLibrary(ctx,{mods,changes=null,owned,start,stop,com
       return {scope,version:status.version||null,files:resolved,items};
     },
     async changes({context,releases,operation,id}){
+      const changes=pluginChanges(context,releases,operation,id);
+      checkChanges(context.scope,context.files,changes);
+      return changes;
+    }
+  };
+  function pluginChanges(context,releases,operation,id){
       if(operation==='install')return releases.map(release=>({name:release.name+(context.items.find(item=>item.name===release.name)?.enabled===false?'.disabled':''),data:release.data}));
       const item=context.items.find(item=>item.id===id);assert(item,'Choose an installed plugin.',404);
       const name=item.name+(item.enabled?'':'.disabled'),file=context.files.get(name);assert(file,'Plugin changed. Refresh Installed.',409);
       if(operation==='remove')return [{name,data:null}];
       assert(operation==='enable'?!item.enabled:item.enabled,'The plugin already has this state.',409);
       return [{name:item.name+(operation==='enable'?'':'.disabled'),data:file.data},{name,data:null}];
-    }
-  };
+  }
   return createModLibrary({state:path.join(state,'mods'),provider:createRustCatalog(createModDownloads(fetcher)),adapter,assertStopped,getActive:()=>ctx.active,canPlan:()=>!ctx.active&&!ctx.updater.busy&&!ctx.imageMigrationPending});
 }

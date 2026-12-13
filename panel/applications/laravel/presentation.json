@@ -1,0 +1,218 @@
+{
+  "version": 1,
+  "id": "laravel",
+  "revision": 2,
+  "kind": "application",
+  "screens": [
+    {
+      "id": "overview",
+      "label": "Overview",
+      "component": "overview",
+      "permission": "server.view",
+      "actions": [
+        "start",
+        "restart",
+        "stop"
+      ],
+      "options": {
+        "fields": [
+          {
+            "key": "summary.state",
+            "label": "Status"
+          }
+        ]
+      }
+    },
+    {
+      "id": "settings",
+      "label": "Settings",
+      "component": "settings",
+      "permission": "settings.read",
+      "options": {
+        "source": "/settings",
+        "action": "save-settings",
+        "valuesKey": "values",
+        "paramsKey": "values",
+        "revisionKey": "revision",
+        "requiresStopped": true,
+        "formId": "application-settings",
+        "submitLabel": "Save configuration",
+        "description": "Stop the application before editing. Changes apply at the next start.",
+        "fields": [
+          {
+            "key": "title",
+            "label": "Site name",
+            "type": "text",
+            "max": 100,
+            "required": true,
+            "default": "Laravel"
+          },
+          {
+            "key": "message",
+            "label": "Welcome message",
+            "type": "textarea",
+            "max": 4000,
+            "required": true,
+            "default": "Your application is ready."
+          }
+        ]
+      }
+    },
+    {
+      "id": "deployment",
+      "label": "Deployment",
+      "component": "table",
+      "adminOnly": true,
+      "options": {
+        "source": "/laravel/deployment",
+        "collection": "checks",
+        "heading": "Release and recovery",
+        "refreshLabel": "Check again",
+        "fields": [
+          {
+            "key": "label",
+            "label": "Check"
+          },
+          {
+            "key": "value",
+            "label": "Result"
+          }
+        ]
+      },
+      "routes": [
+        {
+          "id": "failed-jobs",
+          "label": "Failed jobs",
+          "component": "table",
+          "adminOnly": true,
+          "options": {
+            "source": "/laravel/failures",
+            "collection": "failed",
+            "heading": "Failed scheduled jobs",
+            "refreshLabel": "Refresh jobs",
+            "empty": "No failed jobs.",
+            "availableKey": "available",
+            "messageKey": "message",
+            "fields": [
+              {
+                "key": "name",
+                "label": "Task"
+              },
+              {
+                "key": "at",
+                "label": "Failed (UTC)"
+              },
+              {
+                "key": "uuid",
+                "label": "Job ID"
+              }
+            ],
+            "rowActions": [
+              {
+                "label": "Retry",
+                "action": "retry-tick",
+                "params": {},
+                "bindings": {
+                  "uuid": "uuid"
+                },
+                "confirmation": {
+                  "title": "Retry this scheduled job?",
+                  "message": "Replace this failed demo job with a fresh counter increment. The counter may already include the original attempt."
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "environment",
+          "label": "Environment",
+          "component": "table",
+          "adminOnly": true,
+          "actions": [
+            "rotate-key"
+          ],
+          "options": {
+            "source": "/laravel/environment",
+            "collection": "settings",
+            "heading": "Private instance settings",
+            "refreshLabel": "Reload",
+            "fields": [
+              {
+                "key": "label",
+                "label": "Setting"
+              },
+              {
+                "key": "value",
+                "label": "Current value"
+              }
+            ],
+            "actionAvailability": {
+              "rotate-key": "stopped"
+            },
+            "forms": [
+              {
+                "id": "site-origin",
+                "heading": "HTTPS origin",
+                "description": "Stop this application first. Configure DNS and TLS on your reverse proxy separately. Saving sets Laravel’s application URL and leaves the local HTTP port unchanged. Clear the field to use the default.",
+                "action": "site-origin",
+                "availability": "stopped",
+                "fields": [
+                  {
+                    "key": "origin",
+                    "label": "New HTTPS origin",
+                    "type": "text",
+                    "max": 253,
+                    "placeholder": "https://site.example.com"
+                  }
+                ],
+                "submitLabel": "Apply origin",
+                "confirmation": {
+                  "title": "Update the canonical URL?",
+                  "message": "Laravel will use this origin on its next start. An empty value clears the override."
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "logs",
+      "label": "Logs",
+      "component": "logs",
+      "permission": "logs.read",
+      "options": {
+        "source": "/logs",
+        "key": "logs",
+        "description": "Recent application logs."
+      }
+    },
+    {
+      "id": "backups",
+      "label": "Backups",
+      "component": "backups",
+      "permission": "backups.read",
+      "options": {
+        "description": "Stop the application before backing up its data. Clone a verified snapshot to recover into a new instance."
+      }
+    },
+    {
+      "id": "operations",
+      "label": "Operations",
+      "component": "operations",
+      "adminOnly": true
+    },
+    {
+      "id": "accounts",
+      "label": "Accounts",
+      "component": "accounts",
+      "permission": "account.self"
+    }
+  ],
+  "confirmations": {
+    "rotate-key": {
+      "title": "Replace this instance key?",
+      "message": "Only rotate a stopped starter with no encrypted records or jobs. Existing encrypted values will become unreadable. The old key cannot be recovered from a snapshot."
+    }
+  }
+}

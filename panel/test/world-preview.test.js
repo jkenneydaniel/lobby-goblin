@@ -19,3 +19,34 @@ test('busy world operations defer previews, failures retry, and preview cache ex
   let busy=true,fail=true,now=100;const previews=new WorldPreviews({canRun:()=>!busy,now:()=>now,ttl:100,render:async()=>{if(fail)throw new Error('bad terrain');return png;}});
   assert.equal(previews.request('alice',input()).state,'queued');busy=false;await previews.tick();assert.equal(previews.status('alice').state,'error');fail=false;previews.request('alice',input());await flush();await previews.waitIdle();assert.equal(previews.status('alice').state,'ready');now+=101;assert.equal(previews.status('alice').state,'idle');
 });
+
+test('returning to a rendering draft receives its completion and reuses it for other waiting accounts',async()=>{
+  let finish,now=0;
+  const renders=[];
+  const previews=new WorldPreviews({now:()=>now,render:async draft=>{
+    renders.push(draft.seed);
+    return new Promise(resolve=>{finish=resolve;});
+  }});
+  previews.request('alice',input(1));now+=200;
+  previews.request('alice',input(2));
+  assert.equal(previews.request('alice',input(1)).elapsedMs,200);
+  previews.request('bob',input(1));now+=300;
+  finish(png);await flush();
+  assert.deepEqual(renders,[1]);
+  assert.equal(previews.status('alice').state,'ready');
+  assert.equal(previews.status('alice').elapsedMs,500);
+  assert.equal(previews.status('bob').cached,true);
+  assert.equal(previews.request('alice',input(1)).cached,true);
+  assert.equal(previews.status('alice').elapsedMs,0);
+});
+test('preview cost separates queue time, rendering and cached previews',async()=>{
+  let now=0,blocked=true;
+  const previews=new WorldPreviews({now:()=>now,canRun:()=>!blocked,render:async()=>{now+=400;return png;}});
+  previews.request('alice',input(1)); now+=1300;
+  assert.equal(previews.status('alice').elapsedMs,1300);
+  blocked=false;
+  await previews.tick();
+  assert.equal(previews.status('alice').elapsedMs,400);
+  assert.equal(previews.request('bob',input(1)).cached,true);
+  assert.equal(previews.status('bob').elapsedMs,0);
+});

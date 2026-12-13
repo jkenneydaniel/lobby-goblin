@@ -21,6 +21,30 @@
     <div class="application-actions"><button type="button" data-inspect>Inspect recovery</button><button type="button" data-cancel hidden>Stop retained preparation</button><button type="button" class="primary" data-recover disabled>Recover inspected state</button></div>
     <p data-inspection role="status"></p>
   </section>
+  <details class="product-card" data-wipe hidden>
+    <summary>Schedule a map wipe</summary>
+    <p>Retire the procedural map, its saves and rotations. Keep settings, plugins and other player files. Rust will generate a new world using its startup seed and size.</p>
+    <form data-wipe-form>
+      <label>Wipe policy
+        <select name="mode">
+          <option value="map">Map only · keep blueprints</option>
+          <option value="map-blueprints">Map and player blueprints</option>
+        </select>
+      </label>
+      <label>Start in your local time<input type="datetime-local" name="time" required /></label>
+      <label>Start window
+        <select name="minutes"><option value="15">15 minutes</option><option selected value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option></select>
+      </label>
+      <label>Player warning
+        <select name="countdown"><option value="0">No warning</option><option value="60">1 minute</option><option value="300">5 minutes</option></select>
+      </label>
+      <label class="check-label"><input type="checkbox" name="waitEmpty" checked /> Wait until empty</label>
+      <button type="submit">Review map wipe</button>
+    </form>
+    <p data-wipe-note class="muted" role="status">The controller must verify a complete backup before moving any world files. Cancel a pending window from Overview.</p>
+    <button data-wipe-rollback hidden type="button">Review interrupted wipe</button>
+    <a href="#overview">View maintenance windows</a>
+  </details>
   <p data-operation-access hidden>An administrator must review the interrupted operation before you can continue.</p>
   <a href="#operations" data-operations hidden>Review interrupted operation in Operations before starting another action</a>
   <p data-error class="error" role="alert" hidden></p>

@@ -177,6 +177,9 @@ export class FleetManager{
  async deleteStorage(input,job){return this.retained.remove(input,job);}
  async recoverStorage(input,job){return this.retained.recover(input,job);}
  async create(input,job,recovery=null){
+  const {manualClone,...creation}=input;
+  input=creation;
+  assert(!manualClone||input.snapshotId&&input.autoStart===false,'A stopped copy requires a snapshot and manual startup.');
   const info=await this.docker('GET','/info');assert(info.OSType==='linux'&&['x86_64','amd64'].includes(info.Architecture),'This first host-manager version requires Linux containers on an amd64 host.');assert(Number(String(info.ServerVersion).split('.')[0])>=26,'Docker Engine 26 or newer is required for isolated volume subdirectories.');
   const reserved=this.allocations().reduce((n,s)=>n+s.totalGiB,0),requiredMemoryGiB=input.memoryGiB+controllerMemoryGiB;assert(reserved+requiredMemoryGiB<=this.memoryBudgetGiB,`This server needs ${requiredMemoryGiB} GiB including its controller, but only ${Math.max(0,this.memoryBudgetGiB-reserved)} GiB remains in the ${this.memoryBudgetGiB} GiB host budget. Open Host settings to review allocations.`,409);assert((reserved+requiredMemoryGiB+2)*giB<=info.MemTotal,'Keep at least 2 GiB outside the managed server memory budget.',409);
   const module=this.module(input.game),managed=module.managed,defaults=this.catalog[input.game];let snapshot=null;
@@ -188,7 +191,7 @@ export class FleetManager{
   if(seedRange && input.seed == null) input={...input,seed:crypto.randomInt(seedRange.min,seedRange.max+1)};
   const id=crypto.randomBytes(16).toString('hex'),ports=await this.allocatePorts(input.game);
   const credentials={controllerToken:crypto.randomBytes(48).toString('hex')};
-  if(game.kind==='game')credentials.rconPassword=crypto.randomBytes(48).toString('base64url');
+  if(game.kind==='game'&&module.definition?.services[0].profile!=='managed-container-v1')credentials.rconPassword=crypto.randomBytes(48).toString('base64url');
   const item={
    ...input,id,...resources(this.fleet,id,input.game),...ports,...credentials,
    image:game.image,software:structuredClone(runtime?runtime.software:managed.software||{version:1,mode:'image'}),
@@ -218,7 +221,21 @@ export class FleetManager{
    if(this.broker)Object.assign(env,{DOCKER_BROKER_SOCKET:brokerSocket,DOCKER_BROKER_TOKEN_FILE:brokerToken});
    await this.docker('POST','/containers/create?'+new URLSearchParams({name:item.controller}),{Image:this.runtimeImage||this.image,User:'0:0',Env:Object.entries(env).map(([k,v])=>k+'='+v),Labels:{...commonLabels,'io.lobby-goblin.role':'instance-controller'},HostConfig:{RestartPolicy:{Name:'unless-stopped'},Memory:1024**3,NanoCpus:1e9,CapDrop:['ALL'],CapAdd:['DAC_OVERRIDE'],SecurityOpt:['no-new-privileges:true'],Mounts:[{Type:'volume',Source:item.volume,Target:'/instance'},...(this.broker?[{Type:'volume',Source:this.brokerVolume,Target:'/broker/socket',ReadOnly:true,VolumeOptions:{Subpath:'socket',NoCopy:true}},{Type:'volume',Source:this.brokerVolume,Target:'/broker/credential',ReadOnly:true,VolumeOptions:{Subpath:'instances/'+id,NoCopy:true}}]:[{Type:'bind',Source:'/var/run/docker.sock',Target:'/var/run/docker.sock'}])],NetworkMode:item.network,LogConfig:{Type:'json-file',Config:{'max-size':'5m','max-file':'2'}}},NetworkingConfig:{EndpointsConfig:{[item.network]:{Aliases:[item.controller]}}}});
    await this.docker('POST',`/networks/${item.network}/connect`,{Container:this.hostContainer,EndpointConfig:{Aliases:[]}});
-   if(recovery){await this.docker('POST',`/containers/${item.controller}/start`);for(let n=0;n<60;n++){try{await this.request(item,'/status');break;}catch(error){if(n===59)throw error;await sleep(1000);}}item.state='installed';await this.persist();return {serverId:id,sourceId:recovery.source.id,message:'Retained storage copied into an independent server. The new game is stopped; open it to review and start. Original storage was kept.'};}
+   if(recovery||manualClone){
+    await this.stage(job,'Starting the controller and checking the stopped copy…');
+    await this.docker('POST',`/containers/${item.controller}/start`);
+    for(let n=0;n<60;n++){
+     try{await this.request(item,'/status');break;}
+     catch(error){if(n===59)throw error;await sleep(1000);}
+    }
+    if(manualClone){
+     const copy=await this.ownedContainer(item.container,item.id);
+     assert(copy.State?.Running===false&&copy.HostConfig?.RestartPolicy?.Name==='no','Cannot confirm that the copy is stopped with automatic startup disabled. Review its status before testing.',409);
+    }
+    item.state='installed';await this.persist();
+    return recovery?{serverId:id,sourceId:recovery.source.id,message:'Retained storage copied into an independent server. The new game is stopped; open it to review and start. Original storage was kept.'}
+     :{serverId:id,message:'Snapshot cloned into independent storage. Only its controller is running. Open the copy to review settings before starting it.'};
+   }
    await this.stage(job,'Starting the new server. Open it for installation progress…');if(!runtime?.controllerPrepared)await this.docker('POST',`/containers/${item.container}/start`);await this.docker('POST',`/containers/${item.controller}/start`);item.state='starting';await this.persist();
    for(let n=0;n<60;n++){try{const child=await this.request(item,'/jobs',{action:'start',params:{},actor:job.actor,requestId:job.id+'-start'});item.state='installed';await this.stage(job,'The controller accepted server startup.','handoff',{childJobId:child.id});return {serverId:id,message:'Server created. Open it for installation progress and game controls.'};}catch(error){if(n===59)throw error;await sleep(1000);}}
   }catch(error){item.state='attention';await this.persist();throw error;}

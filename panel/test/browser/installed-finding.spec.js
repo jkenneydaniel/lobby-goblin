@@ -2,7 +2,6 @@ import {test as base, expect} from '@playwright/test';
 import {origins} from './playwright.config.js';
 import {trackPageRoutes} from './route-drain.js';
 
-const origin = origins.modLibrary;
 const test = base.extend({
   page: async ({page}, use) => {
     const routes = trackPageRoutes(page),
@@ -10,7 +9,7 @@ const test = base.extend({
       external = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.context().route('**/*', (route) => {
-      if (new URL(route.request().url()).origin === origin)
+      if (new URL(route.request().url()).origin === origins.modLibrary)
         return route.continue();
       external.push(route.request().url());
       return route.abort();
@@ -153,7 +152,7 @@ for (const game of ['factorio', 'rust'])
           },
         }),
       );
-      await page.goto(origin + prefix + '/#mods');
+      await page.goto(origins.modLibrary + prefix + '/#mods');
       await expect(page.locator('.ml-status')).toContainText(
         'Synthetic catalogue',
       );
@@ -246,7 +245,7 @@ for (const game of ['factorio', 'rust'])
       expect(planned).toHaveLength(1);
       expect(planned[0]).toMatchObject({
         method: 'POST',
-        url: origin + prefix + '/api/mod-library-plan',
+        url: origins.modLibrary + prefix + '/api/mod-library-plan',
         body: {id: 'target-ID', operation: 'enable', mode: 'restart'},
       });
       await page
@@ -311,7 +310,7 @@ test('Installed projection rejects pending, failed, late and disposed owners wit
       body: '<main id="fixture"></main>',
     }),
   );
-  await page.goto(origin + prefix + '/finding-harness');
+  await page.goto(origins.modLibrary + prefix + '/finding-harness');
   await page.evaluate(async (prefix) => {
     const {mountModLibrary} = await import(prefix + '/mod-library.js'),
       root = globalThis.document.querySelector('#fixture');

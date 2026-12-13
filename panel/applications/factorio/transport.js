@@ -32,3 +32,12 @@ export async function statusCommands(server, full, query) {
   const [output, playtime, seed, version] = replies.map(value => value.trim());
   return {output, playtime, seed, version};
 }
+
+// The scheduler can poll for up to two hours. Use a single fresh RCON query
+// without a dashboard sample, Docker stats, world scan or cache invalidation.
+export async function maintenanceReady(info,query,waitEmpty) {
+  if (!(await info()).State.Running) return false;
+  const output=await query('/players online');
+  if (waitEmpty) return output === 'Online players (0):';
+  return /^Online players \(\d+\):(\n|$)/.test(output);
+}

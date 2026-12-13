@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import {assert} from '../../common.js';
+import {assert,writeJSON} from '../../common.js';
 import {definition} from './definition.js';
 const presentation=definition.presentation;
 
@@ -39,4 +39,34 @@ export async function saveSettings(file,values,revision){
   const current=await readSettings(file);assert(revision===current.revision,'Settings changed. Reload before saving.',409);
   const temporary=file+'.'+crypto.randomBytes(5).toString('hex')+'.tmp';await fs.mkdir(path.dirname(file),{recursive:true});
   try{await fs.writeFile(temporary,renderSettings(current.text,values),{flag:'wx',mode:0o600});await fs.rename(temporary,file);}finally{await fs.unlink(temporary).catch(()=>{});}
+}
+
+// Only the same four fields exposed by Settings may enter the comparison.
+// A server.cfg can contain credentials and never belongs in controller history.
+export function startSettings(state){
+  const file=path.join(state,'rust-start-settings.json');
+  const read=async()=>{
+    try{
+      const record=JSON.parse(await fs.readFile(file,'utf8'));
+      for(const values of [record.last,record.previous].filter(Boolean))validateSettings(values);
+      return record;
+    }catch{return {};}
+  };
+  return {
+    async remember(values){
+      const {last}=await read();
+      await writeJSON(file,{last:validateSettings(values),previous:last});
+    },
+    async compare(values){
+      const {last,previous}=await read();
+      const result={};
+      if(!last)return result;
+      for(const {key,type,max} of fields){
+        const format=value=>type==='number'?String(value):String(value).slice(0,max);
+        if(values[key]!==last[key])result[key]='Last panel start: '+format(last[key])+'. Saved change pending.';
+        else if(previous&&previous[key]!==last[key])result[key]='Previous panel start: '+format(previous[key])+'.';
+      }
+      return result;
+    },
+  };
 }

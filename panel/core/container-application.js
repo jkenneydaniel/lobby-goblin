@@ -3,7 +3,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {assert, writeJSON, sleep} from '../common.js';
 import {definitionFingerprint} from './application-services.js';
-import {createServiceApplication} from './service-application.js';
+import {
+  createServiceApplication,
+  matchesInstallation,
+} from './service-application.js';
 import {compileManagedDefinition} from './managed-definition.js';
 import {validateApplicationModule} from './application-module.js';
 import {imageMatch} from './image-policy.js';
@@ -98,7 +101,7 @@ export function containerPresentation(source) {
   };
 }
 
-export function createContainerApplication(definition) {
+export function createContainerApplication(definition, tools) {
   const service = definition.services[0],
     data = service.configuration,
     policy = data.imagePolicy;
@@ -133,7 +136,7 @@ export function createContainerApplication(definition) {
         isolated.requiredFiles.length <= 32 &&
         isolated.requiredFiles.every(
           (file) =>
-            typeof file === 'string' && /^[a-z][a-z0-9.-]{0,127}$/.test(file),
+            typeof file === 'string' && /^(?:[a-z][a-z0-9-]{0,63}\/)?[a-z][a-z0-9.-]{0,127}$/.test(file),
         ),
       'Private instances must declare required content files.',
     );
@@ -254,7 +257,9 @@ export function createContainerApplication(definition) {
     }
     return result;
   }
+  const previousImages = tools?.previousImages?.(policy) || [];
   const module = createServiceApplication(definition, {
+    tools,
     configuration,
     ...(settings
       ? {
@@ -268,16 +273,22 @@ export function createContainerApplication(definition) {
     },
     profiles: {
       'managed-container-v1': {
-        roles: ['web', 'service', 'worker'],
+        roles: ['web', 'service', 'worker', 'game'],
         imagePolicy: policy,
         validate() {},
         create(ctx) {
           const inspect = async () => {
             const info = await ctx.host.info();
             const running = info.State?.Running === true;
+            const checks = tools?.checks?.(info);
             return {
               running,
-              ready: running && info.State.Health?.Status === 'healthy',
+              ready:
+                running &&
+                info.State.Health?.Status === 'healthy' &&
+                (!checks ||
+                  Object.values(checks).every((value) => value === true)),
+              ...(checks ? {checks} : {}),
               error:
                 running && !info.State.Health
                   ? 'The image needs a Docker health check.'
@@ -298,7 +309,8 @@ export function createContainerApplication(definition) {
                 ),
               ),
             async waitReady() {
-              for (let attempt = 0; attempt < 60; attempt++) {
+              const limit = service.role === 'game' ? 300 : 60;
+              for (let attempt = 0; attempt < limit; attempt++) {
                 const state = await inspect();
                 if (state.ready) return;
                 assert(
@@ -326,8 +338,7 @@ export function createContainerApplication(definition) {
       async inspect({read, entries}) {
         const record = await read('state/application-definition.json');
         assert(
-          record?.id === definition.id &&
-            record.sha256 === definitionFingerprint(definition),
+          matchesInstallation(record, definition, tools),
           'Application definition changed. Review compatibility before recovering retained storage.',
           409,
         );
@@ -362,6 +373,9 @@ export function createContainerApplication(definition) {
     async prepareStorage({data: root, config}) {
       // Retained recovery copies the original key and initialized data.
       // Never layer a fresh grant or replacement key under that copy.
+      const terms = data.catalog.creation.terms;
+      if (terms)
+        assert(config.acceptedTerms === terms.id, 'Review the required terms before provisioning.');
       if (!isolated || config.retainedRecovery) return;
       await fs.mkdir(content(root));
       await fs.chmod(content(root), 0o770);
@@ -411,12 +425,15 @@ export function createContainerApplication(definition) {
       }
     },
     snapshots: {
-      // A clone retains the exact image; cross-image data migrations need review.
+      // One-way clone upgrades require an explicit reviewed predecessor.
+      ...(previousImages.length ? {previousImages} : {}),
       compatible: (from, to) =>
         !!imageMatch(policy, from) &&
         !!imageMatch(policy, to) &&
-        from.split('@')[0] === to.split('@')[0] &&
-        (!from.includes('@') || !to.includes('@') || from === to),
+        ((from.split('@')[0] === to.split('@')[0] &&
+          (!from.includes('@') || !to.includes('@') || from === to)) ||
+          (previousImages.includes(from.split('@')[0]) &&
+            to.split('@')[0] === policy.defaultImage)),
       async collect({backup, content}) {
         for (const entry of archive(
           await regularFile(backup, {max: maxArchiveBytes}),
@@ -429,6 +446,8 @@ export function createContainerApplication(definition) {
       async restore({root, data: volume, manifest}) {
         const destination = content(volume);
         requireContent(manifest.files);
+        if (previousImages.includes(manifest.image.split('@')[0]))
+          await tools.verifyUpgrade(root);
         for (const item of manifest.files) {
           assert(
             safeSnapshotPath(item.name),

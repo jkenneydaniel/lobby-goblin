@@ -30,8 +30,12 @@ export const sourceMoves = Object.freeze(
 );
 
 function relocate(name, reverse) {
-  // Frozen installers accept HTML source. Keep PHP names in the checkout and
-  // the isolated image context, and transport these templates as .php.html.
+  // Frozen installers accept HTML source. Keep native names in the checkout and
+  // isolated image contexts while transporting Java and PHP sources as HTML.
+  if (name.startsWith('panel/applications/minecraft-java/images/')) {
+    if (reverse && name.endsWith('.java')) return name + '.html';
+    if (!reverse && name.endsWith('.java.html')) return name.slice(0, -5);
+  }
   if (name.startsWith('panel/applications/laravel/images/')) {
     if (reverse && name.endsWith('.php')) return name + '.html';
     if (!reverse && name.endsWith('.php.html')) return name.slice(0, -5);

@@ -2,6 +2,8 @@ name: Lobby Goblin panel and controller image
 on:
   push:
     paths: ['panel/**', '.github/workflows/panel-image.yml']
+    branches: [main]
+    tags: ['**']
   pull_request:
     paths: ['panel/**', '.github/workflows/panel-image.yml']
   workflow_dispatch:
@@ -25,6 +27,9 @@ on:
         type: boolean
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   rust-software:
     if: github.event_name == 'workflow_dispatch' && inputs.rust_software

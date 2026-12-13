@@ -208,3 +208,22 @@ Regression coverage checks ownership of overlapping/custom trees and symlinks;
 cache expiry, process/world invalidation, concurrency and stale responses; actual
 controller query reduction with live player/time checks; and helper CPU priority
 with unchanged memory/network settings and no hard CPU quota.
+
+## Fleet request counts
+
+Run `node panel/test/fleet-polling-benchmark.mjs` with Node 24 from the repository
+root. A synthetic administrator session makes an initial read and 60 five-second
+refreshes on one host. The first page stays open, every fifth server is stopped,
+and no jobs are active. The comparison exercises the same fleet model using
+full refreshes and the page-aware timer policy. All responses are local fixtures.
+
+| Servers | Full status reads | Adaptive status reads | Full requests | Adaptive requests | Reduction |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 610 | 500 | 854 | 684 | 19.9% |
+| 50 | 3,050 | 1,300 | 3,294 | 1,484 | 54.9% |
+| 100 | 6,100 | 1,800 | 6,344 | 1,984 | 68.7% |
+
+Both policies made 61 host list, 61 server inventory and 61 job requests.
+Snapshot list requests fell from 61 to one. Peak concurrent status requests
+stayed at four. These counts measure browser requests only. They do not measure
+latency, transferred bytes, controller CPU, backup inspection cost or gameplay.

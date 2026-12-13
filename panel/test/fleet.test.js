@@ -292,6 +292,29 @@ test('web provisioning keeps controller identity and omits unused game settings 
  assert.equal(f.containers.get(item.container).ExposedPorts['8080/tcp']!==undefined,true);
 });
 
+test('Vanilla fleet creation gates side effects, allocates TCP only and omits RCON',async t=>{
+ const f=await fakeManager(t), game='minecraft-java', request=f.manager.docker;
+ const before=f.calls.length;
+ await assert.rejects(f.manager.submit('create',{game,name:'Server'}),/Minecraft EULA/);
+ assert.equal(f.calls.length,before);
+ f.manager.docker=async(method,route,...args)=>{
+  if(method==='GET' && route.startsWith('/images/'))return {
+   Id:'sha256:'+'c'.repeat(64),Os:'linux',Architecture:'amd64',
+   RepoDigests:['ghcr.io/jkenneydaniel/minecraft-java@sha256:'+'c'.repeat(64)],
+   Config:{User:'1000:0',Healthcheck:{Test:['CMD','check']},Labels:{...selectedApplication(game).imagePolicy.labels,'io.lobby-goblin.image-revision':'1'}},
+  };
+  return request(method,route,...args);
+ };
+ const item=await f.submit({game,name:'Server',acceptedTerms:catalog[game].creation.terms.id, maxPlayers:4});
+ const server=f.containers.get(item.container);
+ assert.equal(item.rconPassword,undefined);
+ assert.deepEqual(server.Env,['ACCEPTED_TERMS=minecraft-java@26.4','MAX_PLAYERS=4']);
+ assert.deepEqual(Object.keys(server.ExposedPorts),['25565/tcp']);
+ assert.equal(server.HostConfig.PortBindings['25565/tcp'][0].HostPort,String(item.gamePort));
+ assert.equal(f.manager.publicServer(item).webProtocol,undefined);
+ assert.ok(f.containers.get(item.controller).Env.includes('MINECRAFT_JAVA_CONTAINER='+item.container));
+});
+
 test('a game can opt out of random world seeds and still use its own creation fields',async t=>{
  const definition=structuredClone(arenaModule('/unused').definition);
  definition.services[0].configuration.catalog.creation.seed=false;
@@ -504,4 +527,40 @@ test('uncertain helper teardown preserves its recovery guard and original privat
  assert.equal(saved.events[0].diagnostic.message,'Storage is full. Free space for the snapshot before retrying.');
  assert.ok(saved.events.some(event=>event.causes.some(cause=>cause.message.includes('private teardown cause'))));
  assert.doesNotMatch(JSON.stringify(f.manager.operations.status()),/private teardown cause/);
+});
+
+test('manual Factorio test clone starts only its controller and has independent world data',async t=>{
+ const f=await fakeManager(t);
+ await assert.rejects(f.manager.submit('create',{game:'factorio',name:'Empty',autoStart:'manual-clone'}),/needs a snapshot/);
+ const source=await f.submit({game:'factorio',name:'Original'});
+ const record={id:snap,sourceId:source.id,sourceName:source.name,game:'factorio',image:source.image,title:'Test copy'};
+ const backup=await factorioBackup(f.root);
+ const published=await publishSnapshot({library:f.library,record,backup});
+ f.manager.state.snapshots.push({...record,...published});
+ const clone=await f.submit({game:'factorio',name:'Upgrade rehearsal',snapshotId:snap,autoStart:'manual-clone'});
+ assert.equal(clone.state,'installed');
+ assert.notEqual(clone.volume,source.volume);
+ assert.notEqual(clone.controllerToken,source.controllerToken);
+ assert.notEqual(clone.rconPassword,source.rconPassword);
+ assert.equal(f.containers.get(source.container).State.Running,true);
+ assert.equal(f.containers.get(clone.container).State.Running,false);
+ assert.equal(f.containers.get(clone.container).HostConfig.RestartPolicy.Name,'no');
+ assert.equal(f.containers.get(clone.controller).State.Running,true);
+ assert.equal(f.childRequests.length,1);
+ assert.deepEqual(await fs.readFile(path.join(f.instanceRoots.get(clone.id),'data/saves/world.zip')),world);
+});
+test('manual clone flags a copy whose restart policy cannot be verified',async t=>{
+ const f=await fakeManager(t);
+ const record={id:snap,sourceId:one,sourceName:'Source',game:'factorio',image:f.manager.catalog.factorio.image,title:'Test copy'};
+ const published=await publishSnapshot({library:f.library,record,backup:await factorioBackup(f.root)});
+ f.manager.state.snapshots.push({...record,...published});
+ const request=f.manager.request.bind(f.manager);
+ f.manager.request=async(item,...args)=>{
+  f.containers.get(item.container).HostConfig.RestartPolicy.Name='unless-stopped';
+  return request(item,...args);
+ };
+ const job=await f.settled(await f.manager.submit('create',{game:'factorio',name:'Unverified',snapshotId:snap,autoStart:'manual-clone'}));
+ assert.equal(job.state,'failed');
+ assert.match(job.message,/Cannot confirm/);
+ assert.equal(f.manager.state.servers[0].state,'attention');
 });

@@ -26,8 +26,9 @@ and [provider contract](APPLICATION_PACKAGES.md) determine current support.
 | --- | --- | --- |
 | Factorio | Game-aware lifecycle, worlds/saves, map previews, players, typed settings, mods, backups and reviewed software/image changes | Linux amd64 game images. Bundled baseline and runtime-delivery variants have distinct image/software identities. Preserve exact selected releases, save barriers, world formats and explicit upgrade/recovery consent. See [images](../panel/applications/factorio/images/README.md), [updates](UPDATES.md) and [verification](VERIFICATION.md). |
 | Rust | Game-aware lifecycle, players/logs/settings, Carbon/Oxide/uMod workflows, backups, reviewed installation/change and recovery | Linux amd64 game/worker paths. Installed software, selected image and worker compatibility are separate identities. Old workers may be refused for management upgrade; a Steam heartbeat alone is not game readiness. See [Rust](RUST.md), [image/software guide](../panel/applications/rust/images/README.md) and [verification](VERIFICATION.md). |
+| [Minecraft Java preview](../panel/applications/minecraft-java/README.md) | Vanilla 26.4, release-specific consent, lifecycle, local status probe, logs, stopped snapshots and retained recovery | Linux amd64 launcher requires separate publication. Synthetic tests only. Owner-authorized startup, play and persistence remain unverified. |
 | Status Page | Real single-container HTTP process, typed public settings, Docker health readiness, logs, shared accounts/operations and stopped-data snapshots/cloning | `managed-container-v1`, reviewed Linux amd64 image, one process and one data claim. Non-root UID/group policy, immutable image admission and bounded archives apply. [Package](../panel/applications/status-page/README.md), [definition](../panel/applications/status-page/definition.json), [historical native/broker evidence](verification/application-packages.md). |
-| [Laravel starter](../panel/applications/laravel/README.md) | Laravel 13.46.0, public HTTP page, SQLite, database queue and scheduler, stopped settings and snapshot clones | One reviewed amd64 container. The image must be published separately. A clone has a new key. No external database, uploaded code, independent scaling or live migrations. |
+| [Laravel starter](../panel/applications/laravel/README.md) | Laravel 13.46.0, public HTTP page, SQLite, database queue and scheduler, counter job retries, stopped key rotation, HTTPS origin and reviewed snapshot upgrades | One reviewed amd64 container. The image must be published separately. A clone has a new key. No external database, uploaded code, independent scaling or live migrations. |
 
 The [panel/controller image](DEVELOPMENT.md#shared-runtime-publication) has
 amd64/arm64 publication and smoke-test paths. That does not make each game or
@@ -111,8 +112,8 @@ These priorities follow current engineering evidence, not measured demand.
 | After recovery foundations | Magento Open Source or Adobe Commerce, with an explicit edition/version | Official dependency matrix; database/media backup and recovery; search readiness, cron/indexer/consumer observations and a disposable end-to-end journey. No customer/payment data or production traffic. [Requirements](https://experienceleague.adobe.com/en/docs/commerce-operations/installation-guide/system-requirements), [cron](https://experienceleague.adobe.com/en/docs/commerce-operations/configuration-guide/cli/configure-cron-jobs). |
 
 The [Minecraft edition/content plan](MINECRAFT.md) includes separate Java loader/plugin
-and Bedrock resource/behavior/scripted Add-On tracks. The approved unregistered
-Java fixture slice does not implement native hosting or the other tracks.
+and Bedrock resource/behavior/scripted Add-On tracks. The registered vanilla Java
+preview is independent of the synthetic management prototype.
 
 Minecraft readiness must match the chosen release: current official
 [26.3 notes](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-3)

@@ -28,7 +28,7 @@ function declaration(definition) {
   assert(
     ((definition.kind === 'game' &&
       service.role === 'game' &&
-      service.profile === 'managed-game-v1') ||
+      ['managed-game-v1', 'managed-container-v1'].includes(service.profile)) ||
       (['application', 'service'].includes(definition.kind) &&
         ['web', 'service', 'worker'].includes(service.role) &&
         service.profile === 'managed-container-v1')) &&
@@ -97,6 +97,7 @@ function declaration(definition) {
         'defaults',
         'fields',
         'help',
+        'terms',
       ]),
     'Unknown runtime catalogue or storage field.',
   );
@@ -123,6 +124,7 @@ function declaration(definition) {
   );
   const reserved = new Set([
     'game',
+    'acceptedTerms',
     'name',
     'cpu',
     'memoryGiB',

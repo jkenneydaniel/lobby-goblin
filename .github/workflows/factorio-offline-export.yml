@@ -2,10 +2,16 @@ name: Factorio offline export acceptance
 on:
   push:
     paths: ['panel/test/factorio-map*-acceptance.mjs', 'panel/applications/factorio/**', 'panel/map*.lua', '.github/workflows/factorio-offline-export.yml']
+    branches: [main]
+    tags: ['**']
   pull_request:
     paths: ['panel/test/factorio-map*-acceptance.mjs', 'panel/applications/factorio/**', 'panel/map*.lua', '.github/workflows/factorio-offline-export.yml']
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   offline-export:
     runs-on: ubuntu-latest

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {StatusCache} from '../applications/factorio/status-metadata.js';
-import {statusCommands} from '../applications/factorio/transport.js';
+import {maintenanceReady,statusCommands} from '../applications/factorio/transport.js';
 
 const server = {Id:'fixture',Image:'sha256:fixture',State:{StartedAt:'first-start'}};
 const batch = {...server, Config:{Labels:{'io.lobby-goblin.rcon-status':'1'}}};
@@ -65,4 +65,13 @@ test('only advertised status protocol uses batched RCON, with strict response sh
   await assert.rejects(statusCommands(batch,true,async()=>'["players","time","","version"]'));
   for(const body of ['invalid','null','["players"]','["a",1]','["a","b","c"]'])
     await assert.rejects(statusCommands(batch,false,async()=>body));
+});
+
+test('maintenance checks a fresh player response without scanning logs or accepting an unknown count as empty',async()=>{
+  const info=async()=>({State:{Running:true}});
+  assert.equal(await maintenanceReady(async()=>({State:{Running:false}}),assert.fail,false),false);
+  for(const value of ['','error','0','Online players (0):\n  Name (online)','Online players (1):\n  Name (online)'])
+    assert.equal(await maintenanceReady(info,async()=>value,true),false);
+  assert.equal(await maintenanceReady(info,async command=>{assert.equal(command,'/players online');return 'Online players (0):';},true),true);
+  assert.equal(await maintenanceReady(info,async()=> 'Online players (1):\n  Name (online)',false),true);
 });

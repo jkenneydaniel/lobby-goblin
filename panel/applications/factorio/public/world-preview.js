@@ -63,6 +63,9 @@ export function mountWorldPreview(
   }
   function paint(result, current, snapshot) {
     if (stopped || current !== version) return;
+    const elapsed = Number.isFinite(result.elapsedMs)
+      ? ' · ' + (result.elapsedMs / 1000).toFixed(1) + ' s'
+      : '';
     if (result.state === 'ready') {
       lastId = result.id;
       const expected =
@@ -73,7 +76,11 @@ export function mountWorldPreview(
         image.hidden = false;
         empty.hidden = true;
         image.classList.remove('preview-stale');
-        text('Up to date · Seed ' + result.seed);
+        text(
+          'Up to date · Seed ' +
+            result.seed +
+            (result.cached ? ' · Cached' : elapsed),
+        );
         if (result.seed === snapshot.seed)
           comparison.ready({...snapshot, id: result.id});
       };
@@ -102,8 +109,8 @@ export function mountWorldPreview(
     }
     text(
       result.state === 'rendering'
-        ? 'Rendering your latest settings…'
-        : 'Preview queued while another operation finishes…',
+        ? 'Rendering your latest settings…' + elapsed
+        : 'Preview queued while another operation finishes…' + elapsed,
     );
     poll = setTimeout(
       async () => {

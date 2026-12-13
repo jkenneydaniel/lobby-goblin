@@ -150,7 +150,15 @@ export function createFleetScreens({
         focused === 'search' && active.selectionStart != null
           ? [active.selectionStart, active.selectionEnd]
           : null;
+    const openAttention = ctx.root.querySelector('.fleet-attention[open] ul');
     ctx.render(serverCollection(model.snapshot, admin(), filters));
+    if (openAttention) {
+      const details = ctx.root.querySelector('.fleet-attention');
+      if (details) {
+        details.open = true;
+        details.querySelector('ul').scrollTop = openAttention.scrollTop;
+      }
+    }
     const input = ctx.root.querySelector(
       `[data-server-filter="${focusSearch ? 'search' : focused}"]`,
     );

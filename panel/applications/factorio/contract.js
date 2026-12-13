@@ -29,6 +29,9 @@ export const contract = {
       '/mod-library': {GET: 'mods.manage'},
       '/mod-library-plan': {POST: 'mods.manage'},
       '/mod-library-account': {POST: null},
+      '/restore-preview': {GET: 'backups.restore'},
+      '/upgrade-mods': {GET:'images.change'},
+      '/compare-backups': {GET:null},
       '/worlds': {GET: 'server.view'},
       '/settings': {GET: 'settings.read'},
       '/players': {GET: 'server.view'},
@@ -84,6 +87,7 @@ export const contract = {
       'application.factorio.map.generate',
     ),
     switch: action('Switch active world', true, 'manual', 'worlds.manage'),
+    'test-restore': action('Test archive in offline Factorio', true),
     restore: action('Restore backup', true, 'manual', 'backups.restore'),
     create: action('Create world', false, 'manual', 'worlds.manage'),
     'world-options': action(
@@ -104,6 +108,9 @@ export const contract = {
   },
   routes: {
     ...modRoutes,
+    '/restore-preview': {GET: 'admin'},
+    '/upgrade-mods': {GET:'admin'},
+    '/compare-backups': {GET:'admin'},
     '/worlds': {GET: 'viewer'},
     '/settings': {GET: 'viewer'},
     '/players': {GET: 'viewer'},

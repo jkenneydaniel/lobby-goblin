@@ -160,7 +160,7 @@ export class AuditRepository extends DocumentRepository {
 export class ConfigurationRepository extends DocumentRepository {
   constructor(root, key, empty, {file = key + '.json'} = {}) {
     assert(
-      ['schedule', 'backup-retention'].includes(key),
+      ['schedule', 'backup-retention', 'maintenance-window'].includes(key),
       'Unknown controller configuration document.',
     );
     super(root, {

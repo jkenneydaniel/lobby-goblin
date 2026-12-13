@@ -1,3 +1,5 @@
+import {mountPerformance} from './performance.js';
+import {mountMaintenance} from './maintenance-window.js';
 import {navigationAllowed} from '../shared/access.js';
 import {serverState} from '../client.js';
 import {formatDate} from '../shared/view.js';
@@ -55,46 +57,6 @@ export function createObservations() {
   };
 }
 
-function drawTrend(output, field, samples, display) {
-  const values = samples.map((s) => s[field.key]).filter(Number.isFinite);
-  const caption = document.createElement('small');
-  if (values.length < 2)
-    caption.textContent = values.length ? 'Collecting samples…' : 'No readings';
-  else {
-    const max = Math.max(...values),
-      min = Math.min(...values);
-    const start = samples[0].time,
-      span = Math.max(1, samples.at(-1).time - start);
-    let last,
-      path = '';
-    for (const sample of samples) {
-      const value = sample[field.key];
-      if (!Number.isFinite(value)) {
-        last = undefined;
-        continue;
-      }
-      const x = (100 * (sample.time - start)) / span,
-        y = 36 - (32 * value) / (max || 1);
-      path += (sample.time - last <= 15000 ? 'L' : 'M') + x + ',' + y;
-      last = sample.time;
-    }
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 100 40');
-    svg.setAttribute('preserveAspectRatio', 'none');
-    svg.setAttribute('aria-hidden', 'true');
-    const line = document.createElementNS(svg.namespaceURI, 'path');
-    line.setAttribute('d', path);
-    svg.append(line);
-    output.append(svg);
-    caption.textContent =
-      'Low ' +
-      display(min, field.format) +
-      ' · High ' +
-      display(max, field.format);
-  }
-  output.append(caption);
-}
-
 export function createOverview({
   presentation,
   contract,
@@ -123,6 +85,7 @@ export function createOverview({
     presentation.screens.some(
       (s) => s.id === id && navigationAllowed(s, getSession()),
     );
+  let refreshPerformance;
   let nextCheck = 0,
     loading = false;
   function activity(ctx) {
@@ -215,6 +178,8 @@ export function createOverview({
       loading = false;
       nextCheck = 0;
       setup(ctx);
+      if (getSession()?.role === 'admin' && contract.actions.restart)
+        mountMaintenance(ctx, getStatus);
       const find = (s) => ctx.root.querySelector(s);
       for (const id of ['logs', 'operations'])
         find('a[href="#' + id + '"]').hidden = !allowed(id);
@@ -243,6 +208,16 @@ export function createOverview({
           }
         }
       });
+      refreshPerformance = mountPerformance(ctx, {
+        history,
+        observations,
+        getStatus,
+        clone,
+        read,
+        display,
+        notify,
+        admin: getSession()?.role === 'admin',
+      });
       this.refresh(ctx);
     },
     refresh(ctx, reason = {}) {
@@ -261,23 +236,7 @@ export function createOverview({
       find('#game-address').textContent = value?.connection || '';
       find('[data-copy-address]').hidden = !value?.connection;
       metrics(ctx, fields, value);
-      const charts = find('[data-trends]'),
-        samples = observations.samples;
-      charts.replaceChildren();
-      find('.overview-history').hidden = !history.length;
-      find('[data-window]').textContent =
-        'This tab · up to 5 min · ' +
-        samples.length +
-        (samples.length === 1 ? ' sample' : ' samples');
-      for (const field of history) {
-        const fragment = clone('metric'),
-          output = fragment.querySelector('[data-value]');
-        fragment.querySelector('[data-label]').textContent = field.label;
-        if (field.id) output.id = field.id;
-        output.textContent = display(read(value, field.key), field.format);
-        drawTrend(output.parentElement, field, samples, display);
-        charts.append(fragment);
-      }
+      refreshPerformance(reason);
       activity(ctx);
       if (Date.now() >= nextCheck || reason.reason === 'operation')
         void details(ctx);

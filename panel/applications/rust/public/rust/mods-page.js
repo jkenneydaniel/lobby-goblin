@@ -15,7 +15,8 @@ export function createRustMods({
   const $ = (selector) => root.querySelector(selector),
     all = (selector) => [...root.querySelectorAll(selector)];
   const events = new AbortController();
-  let library = null;
+  let library = null,
+    checking = false;
   let modStatus = null,
     frameworkPlan = null,
     pluginConfig = null;
@@ -24,6 +25,12 @@ export function createRustMods({
     const stopped =
       busy() || !status || status.running || !modStatus?.available;
     const pending = !!modStatus?.pairedPending;
+    $('#plugin-checks').disabled =
+      checking ||
+      busy() ||
+      pending ||
+      !modStatus?.imageCapable ||
+      !modStatus?.available;
     $('#plugin-upload button').disabled =
       stopped || pending || !canAction('plugin');
     $('#plugin-upload input').disabled = !canAction('plugin');
@@ -59,6 +66,8 @@ export function createRustMods({
   }
   async function load() {
     modStatus = await api('mods');
+    $('#plugin-report').textContent =
+      'Check installed framework files and explicit dependencies before changing plugins.';
     $('#mod-tools').open =
       modStatus.framework === 'none' || modStatus.recoveryRequired;
     library?.dispose();
@@ -104,6 +113,55 @@ export function createRustMods({
       configurations.append(new Option(file.name, file.name));
     setBusy();
   }
+  $('#plugin-checks').addEventListener(
+    'click',
+    () =>
+      guarded(async () => {
+        const current = modStatus,
+          report = $('#plugin-report');
+        checking = true;
+        setBusy();
+        report.textContent = 'Checking installed files…';
+        try {
+          const value = await api('mods?check=readiness');
+          if (events.signal.aborted || current !== modStatus) return;
+          report.textContent = [
+            value.checkedFiles +
+              ' managed framework files verified · ' +
+              value.plugins +
+              ' enabled plugins scanned.',
+            ...value.issues.map(
+              (issue) =>
+                issue.name +
+                ' — ' +
+                [
+                  issue.warning,
+                  issue.missing.length
+                    ? 'Missing enabled dependencies: ' +
+                      issue.missing.join(', ')
+                    : '',
+                ]
+                  .filter(Boolean)
+                  .join(' '),
+            ),
+            value.issues.length
+              ? 'Review the findings before applying changes.'
+              : 'No declared dependency conflicts found.',
+            value.running
+              ? 'Stop Rust before a framework change.'
+              : 'Rust is stopped.',
+            'Static checks cannot confirm compilation. Verify the running build in Activity.',
+          ].join('\n');
+        } catch (error) {
+          if (!events.signal.aborted && current === modStatus)
+            report.textContent = 'Readiness check failed. ' + error.message;
+        } finally {
+          checking = false;
+          if (!events.signal.aborted) setBusy();
+        }
+      }),
+    {signal: events.signal},
+  );
   $('#refresh-mods').addEventListener('click', () => guarded(load), {
     signal: events.signal,
   });

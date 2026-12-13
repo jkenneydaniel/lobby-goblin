@@ -21,11 +21,11 @@ function reviewManager(f){
     const name=decodeURIComponent(route.split('/')[2]),key=Object.keys(f.names).find(k=>f.names[k]===name);
     return {Image:f.images[key],Config:{Image:key==='game'?f.job.gameImage:'local/old',Labels:{'com.docker.compose.project':'fixture','com.docker.compose.service':{game:'factorio',controller:'panel-controller',panel:'panel'}[key],'com.docker.compose.project.working_dir':f.root,'com.docker.compose.project.config_files':f.root+'/compose.yaml'}},Mounts:[{Type:'bind',Source:f.root+'/data',Destination:'/factorio'}]};
   };
-  return new UpdateManager({root:f.state,docker,backup:async()=>{throw Error('Review must not back up');},current:'0.2.1-alpha',names:f.names});
+  return new UpdateManager({config:{data:path.join(f.root,'data')},root:f.state,docker,backup:async()=>{throw Error('Review must not back up');},current:'0.2.1-alpha',names:f.names});
 }
 
 async function fixture(t){
-  const root=await fs.mkdtemp(path.join(os.tmpdir(),'fc-update-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'fc-update-')));t.after(()=>fs.rm(root,{recursive:true,force:true}));
   const state=path.join(root,'.panel-data/updates');await fs.mkdir(state,{recursive:true});
   const files={'compose.yaml':'name: fixture\n','panel/package.json':'{"version":"0.1.0-alpha"}','panel/Dockerfile':'FROM node:24\n','panel/server.js':'// old panel\n','panel/update-worker.js':'// updater\n','README.md':'old docs\n'};
   for(const [name,data] of Object.entries(files)){await fs.mkdir(path.dirname(path.join(root,name)),{recursive:true});await fs.writeFile(path.join(root,name),data);}
@@ -215,6 +215,19 @@ test('release validation refuses bad checksums, private paths and incompatible s
   const archive=makeZip([{name:'lobby-goblin-0.1.1-alpha/.env',data:Buffer.from('private')}]);assert.throws(()=>unpackRelease(archive,sha256(archive)+'  lobby-goblin-0.1.1-alpha.zip\n',f.job.target,f.metadata),/Unexpected release path/);
   const after=structuredClone(f.config);after.services.panel.ports=[];assert.throws(()=>validateDeployment(f.config,after,f.job),/ports/);
 });
+test('standalone upgrades recheck mod compatibility after review, before backup or installation',async t=>{
+  const f=await fixture(t), manager=reviewManager(f);
+  await manager.init();
+  const request={kind:'game',target:'2.0.78'};
+  const plan=await manager.plan(request);
+  assert.match(plan.notes,/0 enabled mods checked/);
+  const mods=path.join(f.root,'data','mods');
+  await fs.mkdir(mods,{recursive:true});
+  await writeJSON(path.join(mods,'mod-list.json'),{mods:[{name:'missing',enabled:true}]});
+  await assert.rejects(manager.install({planId:plan.id,confirm:true},'admin'),/enabled mod is missing/);
+  await assert.rejects(manager.plan(request),/enabled mod is missing/);
+  assert.equal(manager.jobs.length,0);
+});
 test('update review expires, backup failures block workers, and accepted work survives a new manager',async t=>{
   const f=await fixture(t),calls=[];let backupFails=true,worker=false,clock=100;
   const docker=async(method,route,body)=>{
@@ -223,7 +236,7 @@ test('update review expires, backup failures block workers, and accepted work su
     if(route.endsWith('/json')){const name=decodeURIComponent(route.split('/')[2]),key=Object.keys(f.names).find(k=>f.names[k]===name);return {Image:f.images[key],Config:{Image:key==='game'?f.job.gameImage:'local/old',Labels:{'com.docker.compose.project':'fixture','com.docker.compose.service':{game:'factorio',controller:'panel-controller',panel:'panel'}[key],'com.docker.compose.project.working_dir':f.root,'com.docker.compose.project.config_files':f.root+'/compose.yaml'}},Mounts:[{Type:'bind',Source:f.root+'/data',Destination:'/factorio'}]};}
     if(route.startsWith('/containers/create')){worker=true;return {Id:'worker'};}return null;
   };
-  const options={root:f.state,docker,backup:async()=>{if(backupFails)throw Error('backup failed');return 'verified.zip';},current:'0.1.0-alpha',names:f.names,now:()=>clock};
+  const options={config:{data:path.join(f.root,'data')},root:f.state,docker,backup:async()=>{if(backupFails)throw Error('backup failed');return 'verified.zip';},current:'0.1.0-alpha',names:f.names,now:()=>clock};
   const manager=new UpdateManager(options);await manager.init();let plan=await manager.plan({kind:'game',target:'2.0.78'});
   clock+=16*60000;await assert.rejects(manager.install({planId:plan.id,confirm:true},'admin'),/expired/);
   plan=await manager.plan({kind:'game',target:'2.0.78'});await assert.rejects(manager.install({planId:plan.id,confirm:true},'admin'),/backup failed/);assert.ok(!calls.some(c=>c.route.startsWith('/containers/create')));
@@ -287,7 +300,7 @@ test('a lost update worker start response preserves its running journal and does
     }
     return inspected(method,route,body);
   };
-  const options={root:f.state,docker,backup:async()=>'verified-before.zip',current:'0.1.0-alpha',names:f.names};
+  const options={config:{data:path.join(f.root,'data')},root:f.state,docker,backup:async()=>'verified-before.zip',current:'0.1.0-alpha',names:f.names};
   const manager=new UpdateManager(options);await manager.init();const plan=await manager.plan({kind:'game',target:'2.0.78'});
   const accepted=await manager.install({planId:plan.id,confirm:true},'Operator');assert.equal(accepted.state,'running');
   const saved=await readJSON(path.join(f.state,accepted.id+'.json'));assert.equal(saved.state,'running');assert.equal(saved.actor,'Operator');assert.equal(saved.operationRecord.source,'updates');

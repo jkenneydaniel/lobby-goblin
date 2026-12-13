@@ -12,6 +12,8 @@ Route::get('/', function () {
     $settings = json_decode(file_get_contents(base_path('instance/content/settings.json')), true, flags: JSON_THROW_ON_ERROR);
     $title = e($settings['title']);
     $message = e($settings['message']);
+    $origin = config('app.public_origin');
+    $canonical = $origin ? '<link rel="canonical" href="'.e($origin).'/">' : '';
     $ticks = (int) DB::table('activity')->value('ticks');
 
     return response(<<<HTML
@@ -20,6 +22,7 @@ Route::get('/', function () {
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>$title</title>
+        $canonical
         <style>
           body{margin:0;background:#f7f6f3;color:#20211f;font:1.1rem/1.6 system-ui}
           main{max-width:42rem;margin:16vh auto;padding:2rem;overflow-wrap:anywhere}
