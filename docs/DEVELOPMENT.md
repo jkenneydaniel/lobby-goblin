@@ -197,7 +197,12 @@ CSRF. Both games exercise scheduling and cleanup presentation, with Rust downtim
 consent and draft preservation. Extracted game screens, mod restrictions and
 host-budget drafts are exercised at both widths.
 CI installs Chromium, runs the same suite, and uploads traces/screenshots on
-failure. Local reports and recovery screenshots are under `output/playwright/`.
+failure. Pull requests run the full suite on GitHub-hosted runners.
+With TRUSTED_QUALITY and TRUSTED_BROWSER enabled, owner pushes to main
+use a hosted coordinator that requires all three isolated browser partitions
+to pass for the pushed revision. Failure artifacts stay with the partition.
+Disable TRUSTED_BROWSER to restore hosted execution for subsequent pushes.
+Local reports and recovery screenshots are under `output/playwright/`.
 
 ## Static quality gates
 
