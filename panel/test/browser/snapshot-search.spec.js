@@ -33,7 +33,7 @@ async function library(page) {
     hosts: [{id: local, name: 'This host', local: true, connected: true}, {id: remote, name: 'Weekend host', connected: true}],
     local: [record(shared, 'Friday world', 'factorio', 'Factory source', '2026-01-02T12:00:00Z'), record('1'.repeat(32), 'Alpha island', 'rust', 'Island source', '2026-01-01T12:00:00Z')],
     remote: [record(shared, 'Friday world', 'status-page', 'Service source <safe>', '2026-01-03T12:00:00Z')],
-    reads: 0, details: [], active: null,
+    reads: 0, remoteReads: 0, details: [], active: null,
   };
   await page.route('**/api/**', async route => {
     const path = new URL(route.request().url()).pathname;
@@ -41,7 +41,10 @@ async function library(page) {
     if (path === '/api/hosts') {state.reads++; return route.fulfill({json: {hosts: state.hosts}});}
     if (/^\/api\/(?:hosts\/[a-f0-9]{32}\/)?servers$/.test(path)) return route.fulfill({json: {servers: []}});
     if (path === '/api/snapshots') return route.fulfill({json: {snapshots: state.local}});
-    if (path === '/api/hosts/' + remote + '/snapshots') return route.fulfill({json: {snapshots: state.remote}});
+    if (path === '/api/hosts/' + remote + '/snapshots') {
+      state.remoteReads++;
+      return route.fulfill({json: {snapshots: state.remote}});
+    }
     if (/\/snapshots\/[a-f0-9]{32}$/.test(path)) {
       state.details.push(path);
       const item = path.includes('/hosts/') ? state.remote[0] : state.local[0];
@@ -164,9 +167,15 @@ test('library failures leave the host online and invalidate an open delete confi
   await expect(page.locator('#servers .server-inventory-note')).toHaveCount(0);
   await followPanelLink(page, 'Snapshot library');
   await expect(page.locator('#snapshots .server-inventory-note')).toContainText('Weekend host');
+  const beforeRecovery = state.remoteReads;
   outage = false;
   state.remote[0].title = 'Recovered snapshot';
-  await page.clock.fastForward(6000);
+  // The cached warning can paint while a remount still has a 503 in flight.
+  // Keep the virtual poller ticking until it requests the recovered library.
+  await expect.poll(async () => {
+    await page.clock.fastForward(6000);
+    return state.remoteReads;
+  }).toBeGreaterThan(beforeRecovery);
   await expect(cached).toContainText('Recovered snapshot');
   await expect(remove).toBeEnabled();
   await expect(page.locator('#snapshots .server-inventory-note')).toHaveCount(0);
