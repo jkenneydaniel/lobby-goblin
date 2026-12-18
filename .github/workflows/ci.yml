@@ -70,28 +70,43 @@ jobs:
         run: bash .github/trusted-quality.sh static
   browser-regression:
     runs-on: ubuntu-latest
-    # Budget observed 11m26s setup, 8m23s acceptance and cleanup; keep a hard cap.
-    timeout-minutes: 25
+    timeout-minutes: 45
+    env:
+      REMOTE_QUALITY: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.actor && vars.TRUSTED_QUALITY == 'enabled' && vars.TRUSTED_BROWSER == 'enabled' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+        with:
+          persist-credentials: false
+      - name: Check dispatch guards and aggregation offline
+        run: bash .github/test-trusted-quality.sh
+      - if: env.REMOTE_QUALITY != 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Install locked runtime and browser test dependencies
+      - if: env.REMOTE_QUALITY != 'true'
+        name: Install locked runtime and browser test dependencies
         run: |
           npm ci --prefix panel --ignore-scripts --no-audit --no-fund
           npm ci --prefix panel/test/browser --ignore-scripts --no-audit --no-fund
-      - name: Install Chromium
+      - if: env.REMOTE_QUALITY != 'true'
+        name: Install Chromium
         working-directory: panel/test/browser
         run: npx playwright install --with-deps chromium
-      - name: Exercise desktop and mobile flows with isolated loopback fixtures
+      - if: env.REMOTE_QUALITY != 'true'
+        name: Exercise desktop and mobile flows with isolated loopback fixtures
         run: npm run test:browser --prefix panel
       - uses: actions/upload-artifact@v4
-        if: ${{ failure() }}
+        if: failure() && env.REMOTE_QUALITY != 'true'
         with:
           name: browser-regression-failures
           path: output/playwright/
           retention-days: 14
+      - name: Verify all three browser partitions for this trusted main revision
+        if: env.REMOTE_QUALITY == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.TRUSTED_QUALITY_DISPATCH }}
+          TARGET: ${{ secrets.TRUSTED_QUALITY_TARGET }}
+        run: bash .github/trusted-quality.sh browser
   host-setup:
     strategy:
       matrix:
