@@ -2,7 +2,7 @@
 set -euo pipefail
 [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]
 [[ "$GITHUB_ACTOR" == "$GITHUB_REPOSITORY_OWNER" && "$GITHUB_TRIGGERING_ACTOR" == "$GITHUB_ACTOR" ]]
-case "$1" in static|host|browser|feedback) ;; *) exit 1 ;; esac
+case "$1" in static|host|feedback) ;; *) exit 1 ;; esac
 test -n "$GH_TOKEN" && test -n "$TARGET" || exit 1
 api() {
   gh api -H 'X-GitHub-Api-Version: 2026-03-10' "repos/$TARGET/actions/$1" "${@:2}" 2>/dev/null

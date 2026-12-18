@@ -71,41 +71,27 @@ jobs:
   browser-regression:
     runs-on: ubuntu-latest
     # Budget observed 11m26s setup, 8m23s acceptance and cleanup; keep a hard cap.
-    timeout-minutes: 45
-    env:
-      REMOTE_QUALITY: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.actor && vars.TRUSTED_QUALITY == 'enabled' }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - if: env.REMOTE_QUALITY != 'true'
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - if: env.REMOTE_QUALITY != 'true'
-        name: Install locked runtime and browser test dependencies
+      - name: Install locked runtime and browser test dependencies
         run: |
           npm ci --prefix panel --ignore-scripts --no-audit --no-fund
           npm ci --prefix panel/test/browser --ignore-scripts --no-audit --no-fund
-      - if: env.REMOTE_QUALITY != 'true'
-        name: Install Chromium
+      - name: Install Chromium
         working-directory: panel/test/browser
         run: npx playwright install --with-deps chromium
-      - if: env.REMOTE_QUALITY != 'true'
-        name: Exercise desktop and mobile flows with isolated loopback fixtures
+      - name: Exercise desktop and mobile flows with isolated loopback fixtures
         run: npm run test:browser --prefix panel
       - uses: actions/upload-artifact@v4
-        if: failure() && env.REMOTE_QUALITY != 'true'
+        if: ${{ failure() }}
         with:
           name: browser-regression-failures
           path: output/playwright/
           retention-days: 14
-      - name: Verify quality for this trusted main revision
-        if: env.REMOTE_QUALITY == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.TRUSTED_QUALITY_DISPATCH }}
-          TARGET: ${{ secrets.TRUSTED_QUALITY_TARGET }}
-        run: bash .github/trusted-quality.sh browser
   host-setup:
     strategy:
       matrix:
