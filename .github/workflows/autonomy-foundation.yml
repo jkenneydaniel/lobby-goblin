@@ -1,11 +1,11 @@
 name: Development lead foundation
 on:
   push:
-    paths: ['tools/autonomy/**', '.github/workflows/autonomy-foundation.yml']
+    paths: ['.github/trusted-quality.sh', 'tools/autonomy/**', '.github/workflows/autonomy-foundation.yml']
     branches: [main]
     tags: ['**']
   pull_request:
-    paths: ['tools/autonomy/**', '.github/workflows/autonomy-foundation.yml']
+    paths: ['.github/trusted-quality.sh', 'tools/autonomy/**', '.github/workflows/autonomy-foundation.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,13 +15,23 @@ concurrency:
 jobs:
   feedback-guards:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 45
+    env:
+      REMOTE_QUALITY: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.actor && vars.TRUSTED_QUALITY == 'enabled' }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - if: env.REMOTE_QUALITY != 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Verify restricted data-only feedback intake
+      - if: env.REMOTE_QUALITY != 'true'
+        name: Verify restricted data-only feedback intake
         run: node --test tools/autonomy/*.test.mjs
+      - name: Verify quality for this trusted main revision
+        if: env.REMOTE_QUALITY == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.TRUSTED_QUALITY_DISPATCH }}
+          TARGET: ${{ secrets.TRUSTED_QUALITY_TARGET }}
+        run: bash .github/trusted-quality.sh feedback
