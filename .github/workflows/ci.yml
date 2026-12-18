@@ -47,8 +47,9 @@ jobs:
     env:
       REMOTE_QUALITY: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.actor && vars.TRUSTED_QUALITY == 'enabled' }}
     steps:
-      - if: env.REMOTE_QUALITY != 'true'
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - if: env.REMOTE_QUALITY != 'true'
         uses: actions/setup-node@v4
         with:
@@ -66,71 +67,70 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.TRUSTED_QUALITY_DISPATCH }}
           TARGET: ${{ secrets.TRUSTED_QUALITY_TARGET }}
-        run: |
-          set -euo pipefail
-          test -n "$GH_TOKEN" && test -n "$TARGET" || exit 1
-          api() {
-            gh api -H 'X-GitHub-Api-Version: 2026-03-10' "repos/$TARGET/actions/$1" "${@:2}" 2>/dev/null
-          }
-          id=$(api workflows/quality.yml/dispatches -X POST -f ref=master -f "inputs[revision]=$GITHUB_SHA" --jq .workflow_run_id)
-          [[ "$id" =~ ^[0-9]+$ ]] || { echo 'No run ID returned'; exit 1; }
-          echo 'Quality run accepted'
-          failures=0
-          for attempt in {1..160}; do
-            # The dispatch response can precede visibility of the run.
-            # Only retry the read so a transient error never creates a second job.
-            sleep 15
-            if ! state=$(api "runs/$id" --jq '.conclusion // .status'); then
-              failures=$((failures + 1))
-              echo "Status temporarily unavailable ($failures/6)"
-              if (( failures >= 6 )); then exit 1; fi
-              continue
-            fi
-            failures=0
-            case "$state" in
-              success) echo "Quality passed for $GITHUB_SHA"; exit 0 ;;
-              requested|queued|pending|waiting|in_progress) continue ;;
-              *) echo "Quality did not pass ($state)"; exit 1 ;;
-            esac
-          done
-          echo 'Quality timed out'
-          exit 1
+        run: bash .github/trusted-quality.sh static
   browser-regression:
     runs-on: ubuntu-latest
     # Budget observed 11m26s setup, 8m23s acceptance and cleanup; keep a hard cap.
-    timeout-minutes: 25
+    timeout-minutes: 45
+    env:
+      REMOTE_QUALITY: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.actor && vars.TRUSTED_QUALITY == 'enabled' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+        with:
+          persist-credentials: false
+      - if: env.REMOTE_QUALITY != 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Install locked runtime and browser test dependencies
+      - if: env.REMOTE_QUALITY != 'true'
+        name: Install locked runtime and browser test dependencies
         run: |
           npm ci --prefix panel --ignore-scripts --no-audit --no-fund
           npm ci --prefix panel/test/browser --ignore-scripts --no-audit --no-fund
-      - name: Install Chromium
+      - if: env.REMOTE_QUALITY != 'true'
+        name: Install Chromium
         working-directory: panel/test/browser
         run: npx playwright install --with-deps chromium
-      - name: Exercise desktop and mobile flows with isolated loopback fixtures
+      - if: env.REMOTE_QUALITY != 'true'
+        name: Exercise desktop and mobile flows with isolated loopback fixtures
         run: npm run test:browser --prefix panel
       - uses: actions/upload-artifact@v4
-        if: ${{ failure() }}
+        if: failure() && env.REMOTE_QUALITY != 'true'
         with:
           name: browser-regression-failures
           path: output/playwright/
           retention-days: 14
+      - name: Verify quality for this trusted main revision
+        if: env.REMOTE_QUALITY == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.TRUSTED_QUALITY_DISPATCH }}
+          TARGET: ${{ secrets.TRUSTED_QUALITY_TARGET }}
+        run: bash .github/trusted-quality.sh browser
   host-setup:
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      REMOTE_QUALITY: ${{ matrix.os == 'ubuntu-latest' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.actor && vars.TRUSTED_QUALITY == 'enabled' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+        with:
+          persist-credentials: false
+      - if: env.REMOTE_QUALITY != 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Exercise host launchers with simulated Docker (no containers)
+      - if: env.REMOTE_QUALITY != 'true'
+        name: Exercise host launchers with simulated Docker (no containers)
         run: node --test panel/test/host-setup.test.js panel/test/installation.test.js panel/test/management-native.test.js panel/test/management-socket.test.js panel/test/management-errors.test.js panel/test/docker-transport-error.test.js panel/test/management-volume.test.js panel/test/management-launcher.test.js
+      - name: Verify quality for this trusted main revision
+        if: env.REMOTE_QUALITY == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.TRUSTED_QUALITY_DISPATCH }}
+          TARGET: ${{ secrets.TRUSTED_QUALITY_TARGET }}
+        run: bash .github/trusted-quality.sh host
   verify:
     needs: static-quality
     runs-on: ubuntu-latest
