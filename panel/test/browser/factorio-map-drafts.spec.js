@@ -91,7 +91,14 @@ test('large saved-map rendering preserves inspection, zoom, layers and a terrain
     map.entities.push({name:'biter-spawner',type:'unit-spawner',category:'enemies',x:0,y:0,w:7,h:7,color:[220,30,20]});map.enemyUnits=true;
     await route.fulfill({json:value});
   });
-  await open(page,'#map');await expect(page.locator('#world-map')).toBeVisible();
+  // Transfer the 160,000-entity fixture before timing the visible render.
+  const [response]=await Promise.all([
+    page.waitForResponse(response=>new URL(response.url()).pathname===scope+'/api/map'),
+    open(page,'#map'),
+  ]);
+  expect(response.ok()).toBe(true);
+  expect(await response.finished()).toBeNull();
+  await expect(page.locator('#world-map')).toBeVisible();
   await page.getByRole('button',{name:'Base / spawn',exact:true}).click();
   const box=await page.locator('#world-map').boundingBox();await page.locator('#world-map').click({position:{x:box.width/2,y:box.height/2}});
   await expect(page.locator('#map-selection-title')).toHaveText('biter spawner');
