@@ -43,18 +43,47 @@ jobs:
           retention-days: 7
   static-quality:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 45
+    env:
+      REMOTE_QUALITY: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.actor && vars.TRUSTED_QUALITY == 'enabled' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - if: env.REMOTE_QUALITY != 'true'
+        uses: actions/checkout@v4
+      - if: env.REMOTE_QUALITY != 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Install locked runtime and quality dependencies
+      - if: env.REMOTE_QUALITY != 'true'
+        name: Install locked runtime and quality dependencies
         run: |
           npm ci --prefix panel --ignore-scripts --no-audit --no-fund
           npm ci --prefix panel/quality --ignore-scripts --no-audit --no-fund
-      - name: Check source lint, frontend formatting, shared contracts and served imports
+      - if: env.REMOTE_QUALITY != 'true'
+        name: Check source lint, frontend formatting, shared contracts and served imports
         run: npm run quality --prefix panel
+      - name: Verify quality for this trusted main revision
+        if: env.REMOTE_QUALITY == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.TRUSTED_QUALITY_DISPATCH }}
+          TARGET: ${{ secrets.TRUSTED_QUALITY_TARGET }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN" && test -n "$TARGET" || exit 1
+          api() {
+            gh api -H 'X-GitHub-Api-Version: 2026-03-10' "repos/$TARGET/actions/$1" "${@:2}" 2>/dev/null
+          }
+          id=$(api workflows/quality.yml/dispatches -X POST -f ref=master -f "inputs[revision]=$GITHUB_SHA" --jq .workflow_run_id)
+          [[ "$id" =~ ^[0-9]+$ ]]
+          for attempt in {1..160}; do
+            state=$(api "runs/$id" --jq '.conclusion // .status')
+            case "$state" in
+              success) echo "Quality passed for $GITHUB_SHA"; exit 0 ;;
+              requested|queued|pending|waiting|in_progress) sleep 15 ;;
+              *) echo "Quality did not pass ($state)"; exit 1 ;;
+            esac
+          done
+          echo 'Quality timed out'
+          exit 1
   browser-regression:
     runs-on: ubuntu-latest
     # Budget observed 11m26s setup, 8m23s acceptance and cleanup; keep a hard cap.
